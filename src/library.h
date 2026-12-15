@@ -18,6 +18,8 @@ typedef struct
     int discs;
 } Game;
 
+void library_prepare_smb(Game *g);
+
 /* The console's BIOS booted with no disc (Settings > About > Start BIOS): a Game with no path */
 static inline bool game_is_bios(const Game *g)
 {
