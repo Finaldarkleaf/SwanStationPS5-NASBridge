@@ -138,6 +138,7 @@ struct Cache
     std::condition_variable cv;
     std::map<uint64_t, Block> blocks; // by block number
     size_t bytes = 0;
+    unsigned sequential = 0;
     uint64_t want = 0; // the block the game is at: it is read first, and the ones after it
     bool stop = false, failed = false, worker_on = false;
     std::thread worker;
@@ -147,6 +148,7 @@ struct File
 {
     bool used = false;
     Share *share = nullptr;
+    size_t blockSize = kBlock;
     smb2fh *remote = nullptr;
     smb2_stat_64 identity{};
     nfsfh *fh = nullptr;
@@ -557,8 +559,9 @@ File *open_file(const char *path, int *error)
     int e = resolve(path, w);
     if (!e && w.synthetic)
         e = EISDIR;
-    struct stat st;
-    if (!e)
+    struct stat st{};
+    const bool smb = !e && w.share->url.compare(0, 6, "smb://") == 0;
+    if (!e && !smb)
         e = nfs_stat_path(w, &st);
     if (!e && (st.st_mode & S_IFMT) == S_IFDIR)
         e = EISDIR;
@@ -582,7 +585,11 @@ File *open_file(const char *path, int *error)
         if(auto client=w.share->smb) {
             f->remote=smb2_open(client->ctx,w.rel.c_str()+1,O_RDONLY);
             rc=f->remote ? smb2_fstat(client->ctx,f->remote,&f->identity) : -EIO;
-            if(!rc && f->identity.smb2_size!=f->size) rc=-EIO;
+            if (!rc && f->identity.smb2_type == SMB2_TYPE_DIRECTORY) rc = -EISDIR;
+            if (!rc) {
+                f->size = f->identity.smb2_size;
+                f->blockSize = 64u << 10;
+            }
         } else
         rc = nfs_open(w.share->ctx, w.rel.c_str(), O_RDONLY, &f->fh);
         f->gen = w.share->gen;
@@ -650,10 +657,10 @@ Block fetch_block(File *f, uint64_t number)
     Block b;
     if (f->share->dead)
         return b;
-    const uint64_t start = number * kBlock;
+    const uint64_t start = number * f->blockSize;
     if (start >= f->size)
         return b;
-    const size_t want = static_cast<size_t>(std::min<uint64_t>(kBlock, f->size - start));
+    const size_t want = static_cast<size_t>(std::min<uint64_t>(f->blockSize, f->size - start));
     uint8_t *data = static_cast<uint8_t *>(malloc(want));
     if (!data)
         return b;
@@ -755,13 +762,15 @@ size_t cache_cap()
 void read_ahead(File *f)
 {
     Cache *c = f->cache;
-    const uint64_t blocks = (f->size + kBlock - 1) / kBlock;
+    const uint64_t blocks = (f->size + f->blockSize - 1) / f->blockSize;
     std::unique_lock<std::mutex> lk(c->m);
     while (!c->stop && !f->share->dead)
     {
         const uint64_t at = c->want;
         const size_t cap = cache_cap();
-        const uint64_t ahead = (cap / kBlock) * 7 / 8; // what would be dropped at once is not read
+        // A header probe or random seek should fetch only the requested block.
+        const uint64_t ahead = f->blockSize != kBlock ? (c->sequential >= 3 ? 33 : c->sequential ? 5 : 1)
+                                         : (cap / kBlock) * 7 / 8; // what would be dropped at once is not read
         uint64_t target = ~0ull;
         if (!c->blocks.count(at) && at < blocks)
             target = at;
@@ -816,6 +825,8 @@ size_t block_bytes(File *f, uint64_t number, size_t offset, uint8_t *dst, size_t
             memcpy(dst, b.data + offset, take);
             if (c->want != number)
             {
+                if (f->blockSize != kBlock && number != c->want)
+                    c->sequential = number == c->want + 1 ? std::min(3u, c->sequential + 1) : 0;
                 c->want = number;
                 c->cv.notify_all();
             }
@@ -823,6 +834,8 @@ size_t block_bytes(File *f, uint64_t number, size_t offset, uint8_t *dst, size_t
         }
         if (f->share->dead || c->failed)
             return 0;
+        if (f->blockSize != kBlock && number != c->want)
+            c->sequential = number == c->want + 1 ? std::min(3u, c->sequential + 1) : 0;
         c->want = number;
         if (!c->worker_on && f->size > kReadAhead && !c->stop)
         {
@@ -878,7 +891,7 @@ size_t read_at(File *f, uint64_t pos, void *dst, size_t n)
     uint8_t *out = static_cast<uint8_t *>(dst);
     while (got < n && pos < f->size)
     {
-        const size_t take = block_bytes(f, pos / kBlock, static_cast<size_t>(pos % kBlock), out + got, n - got);
+        const size_t take = block_bytes(f, pos / f->blockSize, static_cast<size_t>(pos % f->blockSize), out + got, n - got);
         if (take == 0)
         {
             errno = EIO;
