@@ -34,6 +34,7 @@
 #include <limits.h>
 #include <iterator>
 #include <map>
+#include <set>
 #include <memory>
 #include <new>
 #include <mutex>
@@ -96,8 +97,18 @@ constexpr size_t kCacheLeast = 32u << 20;            // a file always gets at le
 constexpr uint64_t kReadAhead = 16u << 20;           // files bigger than this get a thread that reads ahead
 constexpr uint32_t kTypeReg = 1, kTypeDir = 2;
 
+static std::string art_key(std::string name)
+{
+    auto dot = name.rfind('.');
+    if (dot == std::string::npos) return {};
+    for (char &c : name)
+        if (c >= 'A' && c <= 'Z') c += 'a' - 'A';
+    auto ext = name.substr(dot);
+    return ext == ".png" || ext == ".jpg" || ext == ".jpeg" ? name : std::string();
+}
 struct Share
 {
+    std::map<std::string, std::set<std::string>> artwork;
     std::string url, authority, path, query, host, mount_point, base, state = "not tried yet", fail_detail;
     int fail_code = NFS_FAIL_NONE;
     std::shared_ptr<SmbClient> smb;
@@ -396,6 +407,14 @@ int nfs_stat_path(const Where &w, struct stat *st)
         if (auto client=w.share->smb) {
             smb2_stat_64 info{};
             if(w.rel=="/"){ fill_stat(st,true,0,0,0,1); return 0; }
+            auto split = w.rel.rfind('/');
+            if (split != std::string::npos) {
+                auto key = art_key(w.rel.substr(split + 1));
+                if (!key.empty()) {
+                    auto dir = w.share->artwork.find(w.rel.substr(0, split ? split : 1));
+                    if (dir != w.share->artwork.end() && !dir->second.count(key)) return ENOENT;
+                }
+            }
             rc=smb2_stat(client->ctx,w.rel.c_str()+1,&info);
             if(rc<0) return -rc;
             fill_stat(st,info.smb2_type==SMB2_TYPE_DIRECTORY,info.smb2_size,info.smb2_mtime,0,info.smb2_ino);
@@ -620,6 +639,7 @@ bool reconnect(Share *s)
         auto next=std::make_shared<SmbClient>();
         std::string error;
         if(!next->mount(s->host,s->path,g_timeout_ms.load(),error)) return false;
+        s->artwork.clear();
         s->smb=next;
         ++s->gen;
         return true;
@@ -1028,6 +1048,7 @@ void drop_share(Share *s)
 {
     {
         std::lock_guard<std::mutex> g(s->lock);
+        s->artwork.clear();
         s->smb.reset();
         if (s->ctx)
             nfs_destroy_context(s->ctx);
@@ -1803,8 +1824,12 @@ extern "C"
                     auto remote=smb2_opendir(client->ctx,w.rel.c_str()+1);
                     rc=remote ? 0 : -EIO;
                     if(remote) {
+                        auto &images = w.share->artwork[w.rel];
+                        images.clear();
                         while(auto e=smb2_readdir(client->ctx,remote)) {
                             if(!e->name || (e->st.smb2_type!=SMB2_TYPE_DIRECTORY && e->st.smb2_type!=SMB2_TYPE_FILE)) continue;
+                            auto key = art_key(e->name);
+                            if (!key.empty()) images.insert(key);
                             d->names.emplace_back(e->name);
                             d->types.push_back(e->st.smb2_type==SMB2_TYPE_DIRECTORY ? DT_DIR : DT_REG);
                         }
