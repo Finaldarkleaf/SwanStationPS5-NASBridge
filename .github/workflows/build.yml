@@ -1,4 +1,4 @@
-name: PS5 SMB-test5
+name: PS5 SMB-test6
 on:
   workflow_dispatch:
   push:
@@ -89,12 +89,18 @@ jobs:
           git rev-parse HEAD > ../client/revision
       - name: Build PS5 application with SMB
         run: |
+          curl --retry 3 -fsSL https://raw.githubusercontent.com/Finaldarkleaf/PS5SX2-NASBridge/c1c7f519502ca1bf06a858a6d3e693b5d43ebfcf/pack/icon0.png -o /tmp/nasbridge.png
+          test "$(git hash-object /tmp/nasbridge.png)" = "1738ce2d2bf1d77d61225f3bee76d9b1c870bf6d"
+          python3 - <<'PY'
+          from PIL import Image
+          Image.open('/tmp/nasbridge.png').convert('RGB').resize((512,512), Image.Resampling.LANCZOS).save('sce_sys/icon0.png')
+          PY
           GITHUB_REPOSITORY=darkxex/SwanStationPS5 make
           test -s dist/PPSA98510/eboot.bin
           unzip -tq dist/PPSA98510.zip
       - uses: actions/upload-artifact@v6
         with:
-          name: SwanStationPS5-SMB-test5
+          name: SwanStationPS5-SMB-test6
           path: dist/PPSA98510.zip
           if-no-files-found: error
           retention-days: 7
