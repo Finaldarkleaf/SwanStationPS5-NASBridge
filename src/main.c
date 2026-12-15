@@ -2116,6 +2116,11 @@ void app_start_game(int index, bool resume)
 {
     if (index < 0 || index >= app.library.count)
         return;
+    if (!strncmp(app.library.games[index].path, "/nfs/smb/", 9))
+    {
+        rescan_async_wait();
+        library_prepare_smb(&app.library.games[index]);
+    }
     if (!sbi_prepare(index, resume))
         return;
     const Game *g = &app.library.games[index];
