@@ -459,6 +459,61 @@ static struct
     bool sandboxed;
 } scan_async;
 
+/* Cache only the SMB rows. Never publish cached paths from disconnected shares. */
+static bool smb_row(const Game *g, const char *root)
+{
+    size_t n = strlen(root);
+    return !strncmp(root, "/nfs/smb/", 9) &&
+           !strncmp(g->path, root, n) && g->path[n] == '/' &&
+           !strstr(g->path, "/../") && !strchr(g->path, '\\');
+}
+
+static void save_smb_shelf(void)
+{
+    bool any = false;
+    for (int i = scan_async.nfs_first; i < scan_async.count; ++i)
+        if (!strncmp(scan_async.roots[i], "/nfs/smb/", 9)) any = true;
+    if (!any) return;
+    char path[SwanStationPS5_PATH_MAX], tmp[SwanStationPS5_PATH_MAX];
+    path_join(path, sizeof(path), app.paths.cache, "smb-shelf-v1.bin");
+    path_join(tmp, sizeof(tmp), app.paths.cache, "smb-shelf-v1.tmp");
+    FILE *out = fopen(tmp, "wb");
+    if (!out) return;
+    bool ok = true;
+    for (int i = 0; i < scan_async.lib.count && ok; ++i) {
+        Game *g = &scan_async.lib.games[i];
+        if (!strncmp(g->path, "/nfs/smb/", 9))
+            ok = fwrite(g, sizeof(*g), 1, out) == 1;
+    }
+    if (!fclose(out) && ok) rename(tmp, path);
+}
+
+static void restore_smb_shelf(const char *const *roots, int count)
+{
+    if (app.library.count || !count) return;
+    char path[SwanStationPS5_PATH_MAX];
+    path_join(path, sizeof(path), app.paths.cache, "smb-shelf-v1.bin");
+    FILE *in = fopen(path, "rb");
+    if (!in) return;
+    Game g;
+    for (int row = 0; row < 32768 && fread(&g, sizeof(g), 1, in) == 1; ++row) {
+        if (!memchr(g.path, 0, sizeof(g.path)) || !memchr(g.title, 0, sizeof(g.title)) ||
+            !memchr(g.serial, 0, sizeof(g.serial)) || !memchr(g.id, 0, sizeof(g.id)) ||
+            !memchr(g.folder, 0, sizeof(g.folder)) || !memchr(g.disc_name, 0, sizeof(g.disc_name)) ||
+            g.discs < 1 || strpbrk(g.id, "/\\") || strstr(g.id, "..")) continue;
+        const char *slash = strrchr(g.path, '/');
+        if (!slash || (size_t)(slash-g.path) != strlen(g.folder) ||
+            strncmp(g.folder, g.path, strlen(g.folder))) continue;
+        for (int i = 0; i < count; ++i)
+            if (smb_row(&g, roots[i])) { library_add_game(&app.library, &g); break; }
+    }
+    fclose(in);
+    if (app.library.count) {
+        shelf_library_changed();
+        app_restart_covers();
+    }
+}
+
 static int rescan_thread(void *unused)
 {
     (void)unused;
@@ -474,6 +529,7 @@ static int rescan_thread(void *unused)
         if (scan_async.lib.count == 0)
             library_load_index(&scan_async.lib, scan_async.index);
     }
+    save_smb_shelf();
     SDL_AtomicSet(&scan_async.done, 1);
     return 0;
 }
@@ -608,6 +664,7 @@ void app_rescan(void)
     library_serial_cache_load(serials);
     if (nfs_rescan_from_mount && !app.game)
     {
+        restore_smb_shelf(roots + nfs_first, nfs_count);
         rescan_async_start(roots, root_count, index, nfs_first, shared_count);
         return;
     }
