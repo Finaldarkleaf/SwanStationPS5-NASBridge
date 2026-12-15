@@ -16,7 +16,7 @@
 #include <unistd.h>
 
 #define MAX_DIR_FILES 64
-#define MAX_ROOT_ENTRIES 4096 /* entries read from the games folder (static: 1 MB of names) */
+#define MAX_ROOT_ENTRIES 32768
 
 /* Loadable images, best first: a playlist beats a single disc. */
 static int image_rank(const char *name)
@@ -277,11 +277,31 @@ static bool core_serial(const char *path, char *serial, size_t size)
 
 /* Serial from the disc itself (exact), else serial.txt written by the sync
  * tool (needed for .chd), else whatever the file name carried. Then the id. */
-static void finish_game(Game *g)
+static int compare_serial_path(const void *a,const void *b)
+{
+    return strcmp(((const SerialEntry *)a)->path, ((const SerialEntry *)b)->path);
+}
+
+static int sorted_serials;
+static bool smb_chd(const Game *g)
+{
+    return !strncmp(g->path, "/nfs/smb/", 9) && image_rank(g->path)==4;
+}
+
+static void identify_game(Game *g, bool launching)
 {
     char serial[16];
     char txt[SwanStationPS5_PATH_MAX];
-    if (disc_read_serial(g->path, serial, sizeof(serial)) || core_serial(g->path, serial, sizeof(serial)))
+    if (!launching && smb_chd(g))
+    {
+        // Cached serials are shelf hints only. Validate size and mtime at launch.
+        SerialEntry key = {0};
+        str_copy(key.path, sizeof(key.path), g->path);
+        SerialEntry *hit = sorted_serials ? bsearch(&key, serial_cache, sorted_serials, sizeof(key), compare_serial_path) : NULL;
+        if (hit && hit->serial[0] != '-')
+            str_copy(g->serial, sizeof(g->serial), hit->serial);
+    }
+    else if (disc_read_serial(g->path, serial, sizeof(serial)) || core_serial(g->path, serial, sizeof(serial)))
         str_copy(g->serial, sizeof(g->serial), serial);
     else
     {
@@ -296,7 +316,7 @@ static void finish_game(Game *g)
         }
     }
 
-    if (!g->serial[0])
+    if (!g->serial[0] && !smb_chd(g))
     {
         serial_from_playlist(g->path, serial, sizeof(serial));
         if (serial[0])
@@ -307,12 +327,25 @@ static void finish_game(Game *g)
         str_copy(g->id, sizeof(g->id), g->serial);
         return;
     }
-    SwanStationPS5_log("library: no serial found in %s (put it in the file or folder name, or a serial.txt beside it)",
+    if (launching || !smb_chd(g))
+        SwanStationPS5_log("library: no serial found in %s (put it in the file or folder name, or a serial.txt beside it)",
               g->path);
     size_t w = 0;
     for (const char *p = g->title; *p && w + 1 < sizeof(g->id); ++p)
         g->id[w++] = isalnum((unsigned char)*p) ? *p : '_';
     g->id[w] = '\0';
+}
+
+static void finish_game(Game *g) { identify_game(g, false); }
+
+void library_prepare_smb(Game *g)
+{
+    if (!smb_chd(g)) return;
+    Game checked = *g;
+    checked.serial[0] = 0;
+    identify_game(&checked, true);
+    if (checked.serial[0]) *g = checked;
+    serial_cache_save();
 }
 
 static Game *add_game(Library *lib)
@@ -515,21 +548,22 @@ static void scan_root(Library *lib, const char *root)
     DIR *d = opendir(root);
     if (!d)
         return;
-    static NameBuf entries[MAX_ROOT_ENTRIES];
+    static struct { NameBuf name; unsigned char type; } entries[MAX_ROOT_ENTRIES];
     int n = 0;
     struct dirent *e;
     while ((e = readdir(d)) && n < MAX_ROOT_ENTRIES)
     {
         if (e->d_name[0] == '.')
             continue;
-        str_copy(entries[n++], sizeof(NameBuf), e->d_name);
+        entries[n].type = e->d_type;
+        str_copy(entries[n++].name, sizeof(NameBuf), e->d_name);
     }
     closedir(d);
-    qsort(entries, (size_t)n, sizeof(NameBuf), cmp_names);
+    qsort(entries, (size_t)n, sizeof(entries[0]), cmp_names);
 
     bool root_has_sheet = false;
     for (int i = 0; i < n; ++i)
-        if (image_rank(entries[i]) == 3)
+        if (image_rank(entries[i].name) == 3)
             root_has_sheet = true;
 
     /* Multi-disc games lying loose here ("FF VII (Disc 1).cue", "(Disc 2).cue"...)
@@ -539,12 +573,12 @@ static void scan_root(Library *lib, const char *root)
     static bool skip[MAX_ROOT_ENTRIES];
     memset(skip, 0, sizeof(skip));
     for (int i = 0; i < n; ++i)
-        if (image_rank(entries[i]) == 6)
+        if (image_rank(entries[i].name) == 6)
         {
             /* a playlist made elsewhere (VLC...) may hold a PC's paths: it counts
              * only when every disc it lists is here */
             char m3u[SwanStationPS5_PATH_MAX], line[300];
-            path_join(m3u, sizeof(m3u), root, entries[i]);
+            path_join(m3u, sizeof(m3u), root, entries[i].name);
             FILE *f = fopen(m3u, "r");
             int listed[MAX_DIR_FILES], count = 0;
             bool valid = f != NULL;
@@ -555,7 +589,7 @@ static void scan_root(Library *lib, const char *root)
                     continue;
                 int found = -1;
                 for (int k = 0; k < n && found < 0; ++k)
-                    if (!str_icmp(entries[k], line))
+                    if (!str_icmp(entries[k].name, line))
                         found = k;
                 if (found < 0)
                     valid = false;
@@ -575,24 +609,24 @@ static void scan_root(Library *lib, const char *root)
         }
     for (int i = 0; i < n; ++i)
     {
-        int rank = image_rank(entries[i]);
+        int rank = image_rank(entries[i].name);
         if (skip[i] || rank < 2 || rank == 6 ||
-            !(contains_icase(entries[i], "(disc") || contains_icase(entries[i], "(cd")))
+            !(contains_icase(entries[i].name, "(disc") || contains_icase(entries[i].name, "(cd")))
             continue;
         char title[160], other[160];
-        clean_title(entries[i], title, sizeof(title));
+        clean_title(entries[i].name, title, sizeof(title));
         static NameBuf discs[MAX_DIR_FILES];
         int count = 0, members[MAX_DIR_FILES];
         for (int k = i; k < n && count < MAX_DIR_FILES; ++k)
         {
-            if (skip[k] || image_rank(entries[k]) != rank ||
-                !(contains_icase(entries[k], "(disc") || contains_icase(entries[k], "(cd")))
+            if (skip[k] || image_rank(entries[k].name) != rank ||
+                !(contains_icase(entries[k].name, "(disc") || contains_icase(entries[k].name, "(cd")))
                 continue;
-            clean_title(entries[k], other, sizeof(other));
+            clean_title(entries[k].name, other, sizeof(other));
             if (str_icmp(title, other) != 0)
                 continue;
             members[count] = k;
-            str_copy(discs[count++], sizeof(NameBuf), entries[k]);
+            str_copy(discs[count++], sizeof(NameBuf), entries[k].name);
         }
         if (count < 2)
             continue;
@@ -607,7 +641,7 @@ static void scan_root(Library *lib, const char *root)
         char m3u_name[200], m3u[SwanStationPS5_PATH_MAX];
         snprintf(m3u_name, sizeof(m3u_name), "%.190s.m3u", title);
         path_join(m3u, sizeof(m3u), root, m3u_name);
-        if (path_exists(m3u))
+        if (strncmp(root, "/nfs/smb/", 9) && path_exists(m3u))
         {
             /* that name is taken by a playlist that didn't work here: keep it */
             snprintf(m3u_name, sizeof(m3u_name), "%.180s (SwanStationPS5).m3u", title);
@@ -615,7 +649,7 @@ static void scan_root(Library *lib, const char *root)
         }
         char first[SwanStationPS5_PATH_MAX];
         path_join(first, sizeof(first), root, discs[0]);
-        if (write_m3u(m3u, discs, count))
+        if (strncmp(root, "/nfs/smb/", 9) && write_m3u(m3u, discs, count))
         {
             str_copy(g->path, sizeof(g->path), m3u);
             SwanStationPS5_log("library: wrote %s (%d discs)", m3u, count);
@@ -632,10 +666,10 @@ static void scan_root(Library *lib, const char *root)
         if (skip[i])
             continue;
         char full[SwanStationPS5_PATH_MAX];
-        path_join(full, sizeof(full), root, entries[i]);
-        if (path_is_dir(full))
+        path_join(full, sizeof(full), root, entries[i].name);
+        if (entries[i].type == DT_DIR || (entries[i].type != DT_REG && path_is_dir(full)))
         {
-            if (scan_game_folder(lib, full, entries[i]) && depth < 3)
+            if (scan_game_folder(lib, full, entries[i].name) && depth < 3)
             {
                 if (sub_count == sub_cap)
                 {
@@ -651,17 +685,17 @@ static void scan_root(Library *lib, const char *root)
             }
             continue;
         }
-        int rank = image_rank(entries[i]);
+        int rank = image_rank(entries[i].name);
         if (rank == 0 || (rank == 1 && root_has_sheet))
             continue;
         Game *g = add_game(lib);
         if (!g)
             break; /* the library is full */
-        clean_title(entries[i], g->title, sizeof(g->title));
-        extract_serial(entries[i], g->serial, sizeof(g->serial));
+        clean_title(entries[i].name, g->title, sizeof(g->title));
+        extract_serial(entries[i].name, g->serial, sizeof(g->serial));
         str_copy(g->path, sizeof(g->path), full);
         str_copy(g->folder, sizeof(g->folder), root);
-        set_disc_name(g, entries[i]);
+        set_disc_name(g, entries[i].name);
         g->discs = 1;
         if (rank == 6)
         {
@@ -702,18 +736,20 @@ void library_scan(Library *lib, const char *const *roots, int root_count)
 /* The same file reached through two roots that overlap (<folder> and <folder>/games) is one game. Only an identical
  * path counts: the same game on another source (NFS, /data, a drive) is another path and stays, each with its folder
  * tag on the shelf. */
+static int compare_path(const void *a, const void *b)
+{
+    return strcmp(((const Game *)a)->path, ((const Game *)b)->path);
+}
+
 static void drop_same_path(Library *lib)
 {
-    int kept = 0;
-    for (int i = 0; i < lib->count; ++i)
+    if (lib->count < 2) return;
+    qsort(lib->games, lib->count, sizeof(Game), compare_path);
+    int kept = 1;
+    for (int i = 1; i < lib->count; ++i)
     {
-        bool seen = false;
-        for (int k = 0; k < kept && !seen; ++k)
-            seen = strcmp(lib->games[k].path, lib->games[i].path) == 0;
-        if (seen)
-            continue;
-        if (kept != i)
-            lib->games[kept] = lib->games[i];
+        if (!strcmp(lib->games[kept-1].path, lib->games[i].path)) continue;
+        if (kept != i) lib->games[kept] = lib->games[i];
         ++kept;
     }
     lib->count = kept;
@@ -721,9 +757,12 @@ static void drop_same_path(Library *lib)
 
 void library_scan_append(Library *lib, const char *const *roots, int root_count)
 {
+    sorted_serials = serial_cache_count;
+    if (sorted_serials > 1) qsort(serial_cache, sorted_serials, sizeof(SerialEntry), compare_serial_path);
     for (int i = 0; i < root_count; ++i)
         if (path_is_dir(roots[i]))
             scan_root(lib, roots[i]);
+    sorted_serials = 0;
     drop_same_path(lib);
     if (lib->count > 1)
         qsort(lib->games, (size_t)lib->count, sizeof(Game), cmp_games);
