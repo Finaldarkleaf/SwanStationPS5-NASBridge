@@ -46,6 +46,8 @@ typedef enum
 typedef struct
 {
     SlotState state;
+    unsigned long long ticket;
+    bool nearby;
     PlatTexture *texture;
     bool placeholder; /* texture is a title card, real art may still arrive */
     uint8_t *pixels;
@@ -72,6 +74,8 @@ static SDL_cond *wake;
 static bool quit;
 static int queue[QUEUE_SIZE];
 static int queue_len;
+static int active[2 * KEEP_RADIUS + 1], active_count;
+static unsigned long long next_ticket;
 static int downloading;
 
 void covers_url(char *out, size_t size, int cover_style, const char *serial)
@@ -322,7 +326,7 @@ static int worker_main(void *unused)
 
         SDL_LockMutex(lock);
         --downloading;
-        if (index < slot_count && slots[index].state == SLOT_QUEUED && px)
+        if (index < slot_count && slots[index].ticket == job.ticket && slots[index].state == SLOT_QUEUED && px)
         {
             slots[index].pixels = px;
             slots[index].w = w;
@@ -343,7 +347,7 @@ static int worker_main(void *unused)
         else
         {
             free(px);
-            if (index < slot_count && slots[index].state == SLOT_QUEUED)
+            if (index < slot_count && slots[index].ticket == job.ticket && slots[index].state == SLOT_QUEUED)
                 slots[index].state = SLOT_EMPTY;
         }
     }
@@ -363,6 +367,7 @@ static void free_slots(void)
     free(slots);
     slots = NULL;
     slot_count = 0;
+    active_count = 0;
 }
 
 void covers_start(const Library *lib, const Paths *p, const Settings *settings)
@@ -421,13 +426,41 @@ void covers_update_view(const int *view, int count, int center_pos)
     if (!slots)
         return;
     SDL_LockMutex(lock);
-    /* upload a few finished images per frame */
-    int uploads = 0;
-    for (int i = 0; i < slot_count && uploads < 3; ++i)
+    /* Only touch the previous and current cursor windows. */
+    int window[2 * KEEP_RADIUS + 1], used = 0;
+    for (int d = 0; d <= KEEP_RADIUS; ++d)
+        for (int side = -1; side <= 1; side += 2)
+        {
+            int k = center_pos + d * side;
+            if (k < 0 || k >= count) continue;
+            int i = view ? view[k] : k;
+            if (i < 0 || i >= slot_count || slots[i].nearby) continue;
+            slots[i].nearby = true;
+            window[used++] = i;
+        }
+    for (int k = 0; k < active_count; ++k)
     {
-        Slot *s = &slots[i];
-        if (s->state != SLOT_READY)
-            continue;
+        Slot *s = &slots[active[k]];
+        if (s->nearby) continue;
+        plat_texture_free(s->texture);
+        s->texture = NULL;
+        free(s->pixels);
+        s->pixels = NULL;
+        s->state = SLOT_EMPTY;
+    }
+    /* Reorder waiting jobs around the cursor. Leave in-flight work alone. */
+    for (int k = 0; k < queue_len; ++k)
+        if (slots[queue[k]].state == SLOT_QUEUED)
+            slots[queue[k]].state = SLOT_EMPTY;
+    queue_len = 0;
+    active_count = used;
+    int uploads = 0;
+    for (int k = 0; k < used; ++k)
+    {
+        active[k] = window[k];
+        Slot *s = &slots[window[k]];
+        s->nearby = false;
+        if (s->state != SLOT_READY || uploads >= 1) continue;
         PlatTexture *t = plat_texture_create_mips(s->pixels, s->w, s->h);
         free(s->pixels);
         s->pixels = NULL;
@@ -435,38 +468,6 @@ void covers_update_view(const int *view, int count, int center_pos)
         s->texture = t;
         s->state = SLOT_LOADED;
         ++uploads;
-    }
-    /* free far textures, request near ones nearest-first */
-    static int *distance;
-    static int distance_size;
-    if (distance_size < slot_count)
-    {
-        int *grown = realloc(distance, sizeof(int) * (size_t)slot_count);
-        if (!grown)
-        {
-            SDL_UnlockMutex(lock);
-            return;
-        }
-        distance = grown;
-        distance_size = slot_count;
-    }
-    for (int i = 0; i < slot_count; ++i)
-        distance[i] = 1 << 30;
-    for (int k = 0; k < count; ++k)
-    {
-        int i = view ? view[k] : k;
-        if (i >= 0 && i < slot_count)
-            distance[i] = k > center_pos ? k - center_pos : center_pos - k;
-    }
-    for (int i = 0; i < slot_count; ++i)
-    {
-        int d = distance[i];
-        if (d > KEEP_RADIUS && slots[i].state == SLOT_LOADED)
-        {
-            plat_texture_free(slots[i].texture);
-            slots[i].texture = NULL;
-            slots[i].state = SLOT_EMPTY;
-        }
     }
     for (int d = 0; d <= LOAD_RADIUS; ++d)
         for (int side = -1; side <= 1; side += 2)
@@ -477,6 +478,7 @@ void covers_update_view(const int *view, int count, int center_pos)
             int i = view ? view[k] : k;
             if (i < 0 || i >= slot_count || slots[i].state != SLOT_EMPTY || queue_len >= QUEUE_SIZE)
                 continue;
+            slots[i].ticket = ++next_ticket;
             slots[i].state = SLOT_QUEUED;
             queue[queue_len++] = i;
             if (d == 0)
