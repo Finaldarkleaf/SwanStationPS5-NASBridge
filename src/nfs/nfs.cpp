@@ -45,6 +45,7 @@
 #include <thread>
 #include <unistd.h>
 #include <vector>
+#include "smb_guest.h"
 
 extern "C" void SwanStationPS5_log(const char *fmt, ...) __attribute__((format(printf, 1, 2)));
 
@@ -99,6 +100,7 @@ struct Share
 {
     std::string url, authority, path, query, host, mount_point, base, state = "not tried yet", fail_detail;
     int fail_code = NFS_FAIL_NONE;
+    std::shared_ptr<SmbClient> smb;
     nfs_context *ctx = nullptr;
     bool mounted = false;
     std::atomic<int64_t> read_since{0}; // when the read in flight began (ms), 0 when there is none
@@ -145,6 +147,8 @@ struct File
 {
     bool used = false;
     Share *share = nullptr;
+    smb2fh *remote = nullptr;
+    smb2_stat_64 identity{};
     nfsfh *fh = nullptr;
     std::string rel;
     uint64_t size = 0, pos = 0;
@@ -387,6 +391,14 @@ int nfs_stat_path(const Where &w, struct stat *st)
     int rc;
     {
         std::lock_guard<std::mutex> g(w.share->lock);
+        if (auto client=w.share->smb) {
+            smb2_stat_64 info{};
+            if(w.rel=="/"){ fill_stat(st,true,0,0,0,1); return 0; }
+            rc=smb2_stat(client->ctx,w.rel.c_str()+1,&info);
+            if(rc<0) return -rc;
+            fill_stat(st,info.smb2_type==SMB2_TYPE_DIRECTORY,info.smb2_size,info.smb2_mtime,0,info.smb2_ino);
+            return 0;
+        }
         rc = nfs_stat64(w.share->ctx, w.rel.c_str(), &s);
     }
     if (rc < 0)
@@ -438,6 +450,12 @@ void free_file(File *f)
     {
         ntfsfs_close(f->nt);
         f->nt = nullptr;
+    }
+    if(f->remote) {
+        std::lock_guard<std::mutex> guard(f->share->lock);
+        if(f->gen==f->share->gen && f->share->smb && !f->share->dead)
+            smb2_close(f->share->smb->ctx,f->remote);
+        f->remote=nullptr;
     }
     if (f->fh && !f->share->dead)
     {
@@ -561,6 +579,11 @@ File *open_file(const char *path, int *error)
     int rc;
     {
         std::lock_guard<std::mutex> g(w.share->lock);
+        if(auto client=w.share->smb) {
+            f->remote=smb2_open(client->ctx,w.rel.c_str()+1,O_RDONLY);
+            rc=f->remote ? smb2_fstat(client->ctx,f->remote,&f->identity) : -EIO;
+            if(!rc && f->identity.smb2_size!=f->size) rc=-EIO;
+        } else
         rc = nfs_open(w.share->ctx, w.rel.c_str(), O_RDONLY, &f->fh);
         f->gen = w.share->gen;
     }
@@ -586,6 +609,14 @@ File *open_file(const char *path, int *error)
 // handles of the old one are not valid on it: each file opens its own again (fetch_block).
 bool reconnect(Share *s)
 {
+    if(s->smb) {
+        auto next=std::make_shared<SmbClient>();
+        std::string error;
+        if(!next->mount(s->host,s->path,g_timeout_ms.load(),error)) return false;
+        s->smb=next;
+        ++s->gen;
+        return true;
+    }
     nfs_context *ctx = nfs_init_context();
     if (!ctx)
         return false;
@@ -634,6 +665,21 @@ Block fetch_block(File *f, uint64_t number)
         {
             std::lock_guard<std::mutex> g(f->share->lock);
             seen = f->share->gen;
+            if(auto client=f->share->smb) {
+                auto ctx=client->ctx;
+                if(f->gen!=seen) {
+                    auto fresh=smb2_open(ctx,f->rel.c_str()+1,O_RDONLY);
+                    smb2_stat_64 st{};
+                    if(fresh && !smb2_fstat(ctx,fresh,&st) && st.smb2_size==f->size &&
+                       st.smb2_ino==f->identity.smb2_ino && st.smb2_mtime==f->identity.smb2_mtime &&
+                       st.smb2_mtime_nsec==f->identity.smb2_mtime_nsec) {
+                        f->remote=fresh;
+                        f->gen=seen;
+                    } else if(fresh) smb2_close(ctx,fresh);
+                }
+                if(f->gen==seen && f->remote)
+                    rc=smb2_pread(ctx,f->remote,data+done,std::min<size_t>(want-done,smb2_get_max_read_size(ctx)),start+done);
+            }
             if (f->share->ctx && f->gen != seen)
             {
                 nfsfh *fresh = nullptr;
@@ -885,6 +931,7 @@ struct Job
     std::mutex m;
     std::condition_variable cv;
     bool done = false, abandoned = false, ok = false;
+    std::shared_ptr<SmbClient> smb;
     nfs_context *ctx = nullptr;
     std::string base, folder, state, detail;
     int code = NFS_FAIL_OTHER;
@@ -949,6 +996,12 @@ int open_files()
 bool probe_alive(Share *s)
 {
     std::lock_guard<std::mutex> g(s->lock);
+    if(s->smb) {
+        auto d=smb2_opendir(s->smb->ctx,s->base.c_str()+1);
+        if(!d) return false;
+        smb2_closedir(s->smb->ctx,d);
+        return true;
+    }
     if (!s->ctx)
         return false;
     rpc_set_resiliency(nfs_get_rpc_context(s->ctx), 0, 3000, 0);
@@ -962,6 +1015,7 @@ void drop_share(Share *s)
 {
     {
         std::lock_guard<std::mutex> g(s->lock);
+        s->smb.reset();
         if (s->ctx)
             nfs_destroy_context(s->ctx);
         s->ctx = nullptr;
@@ -1096,8 +1150,8 @@ extern "C" bool nfs_set_shares(const char *list, char *error, size_t error_size)
         std::string lower = url.substr(0, 6);
         std::transform(lower.begin(), lower.end(), lower.begin(), [](unsigned char x) { return std::tolower(x); });
         std::string authority, path = "/", query;
-        if (lower != "nfs://")
-            reason = "It does not start with nfs://.";
+        if (lower != "nfs://" && lower != "smb://")
+            reason = "Use nfs:// or smb://.";
         else
         {
             std::string rest = url.substr(6);
@@ -1115,6 +1169,16 @@ extern "C" bool nfs_set_shares(const char *list, char *error, size_t error_size)
                 reason = "The server is missing.";
             else if (!normalize(path.c_str(), path))
                 reason = "The path climbs out of the share.";
+        }
+        if(lower=="smb://") {
+            in_addr addr{};
+            if(inet_pton(AF_INET,authority.c_str(),&addr)!=1 || path=="/" || !query.empty() ||
+               path.find('\\')!=std::string::npos || path.find('\0')!=std::string::npos) {
+                if(!problems.empty()) problems+="; ";
+                problems+="Use smb://IPv4/share without credentials";
+                continue;
+            }
+            url="smb://"+authority+path;
         }
         bool duplicate = false;
         for (Share *s : made)
@@ -1148,7 +1212,7 @@ extern "C" bool nfs_set_shares(const char *list, char *error, size_t error_size)
             const size_t colon = authority.rfind(':');
             const size_t bracket = authority.rfind(']');
             s->host = colon != std::string::npos && (bracket == std::string::npos || colon > bracket) ? authority.substr(0, colon) : authority;
-            s->mount_point = "/nfs/" + s->host + (path == "/" ? "" : path);
+            s->mount_point = (lower=="smb://" ? "/nfs/smb/" : "/nfs/") + s->host + (path == "/" ? "" : path);
         }
         made.push_back(s);
     }
@@ -1224,6 +1288,20 @@ extern "C" int nfs_mount_all(int timeout_ms)
                 continue;
             }
             auto job = std::make_shared<Job>();
+            if(s->url.compare(0,6,"smb://")==0) {
+                std::thread([job,s,timeout_ms] {
+                    auto client=std::make_shared<SmbClient>();
+                    std::string error;
+                    bool ok=client->mount(s->host,s->path,timeout_ms,error);
+                    std::lock_guard<std::mutex> guard(job->m);
+                    if(job->abandoned) return;
+                    job->ok=ok;
+                    job->done=true;
+                    if(ok){ job->smb=client; job->base=client->folder; }
+                    else job->state=job->detail=error;
+                    job->cv.notify_all();
+                }).detach();
+            } else
             std::thread(mount_job, job, s->authority, s->path, s->query, timeout_ms).detach();
             pending.push_back({s, job});
         }
@@ -1243,6 +1321,7 @@ extern "C" int nfs_mount_all(int timeout_ms)
         }
         else if (p.job->ok)
         {
+            if(p.job->smb){ p.share->smb=p.job->smb; ++p.share->gen; }
             p.share->ctx = p.job->ctx;
             p.share->base = p.job->base;
             p.share->folder = p.job->folder;
@@ -1706,6 +1785,19 @@ extern "C"
             int rc;
             {
                 std::lock_guard<std::mutex> g(w.share->lock);
+                if(auto client=w.share->smb) {
+                    d->synthetic=true;
+                    auto remote=smb2_opendir(client->ctx,w.rel.c_str()+1);
+                    rc=remote ? 0 : -EIO;
+                    if(remote) {
+                        while(auto e=smb2_readdir(client->ctx,remote)) {
+                            if(!e->name || (e->st.smb2_type!=SMB2_TYPE_DIRECTORY && e->st.smb2_type!=SMB2_TYPE_FILE)) continue;
+                            d->names.emplace_back(e->name);
+                            d->types.push_back(e->st.smb2_type==SMB2_TYPE_DIRECTORY ? DT_DIR : DT_REG);
+                        }
+                        smb2_closedir(client->ctx,remote);
+                    }
+                } else
                 rc = nfs_opendir(w.share->ctx, w.rel.c_str(), &d->dir);
             }
             if (rc < 0)
