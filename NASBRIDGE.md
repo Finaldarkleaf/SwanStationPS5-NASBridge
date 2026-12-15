@@ -2,13 +2,24 @@
 
 This development build uses the original title ID `PPSA98510`. Back up the existing application and saves before installing over it. Keep a known working build for rollback.
 
-## Connect a guest share
+## Test 6 network settings
 
-Use an existing read-only guest share on a trusted LAN. This test build accepts IPv4 addresses and guest access only. Keep passwords out of addresses, logs and screenshots. Leave server security settings unchanged if guest access is disabled.
+Open **Settings → System → SMB shares**. Existing guest addresses carry over. Enter an IPv4 address such as `smb://192.168.1.50/PS1` and use semicolons between shares. NFS addresses have their own entry. **Network status** shows the last mount result. Restart after changing account details.
 
-1. Put each game in its own subfolder, for example `PS1/Ridge Racer/disc.chd`. Keep a CUE and its matching BIN files together.
-2. Open **Settings → System → NFS shares**. The existing field handles both protocols. Enter `smb://192.168.1.50/PS1` with your server address and actual share name. A subfolder is optional, as in `smb://192.168.1.50/Games/PS1`.
-3. Keep any existing NFS addresses and separate entries with a semicolon. Apply and let the library refresh. Restart the app to verify persistence. Network messages may still say NFS.
+CHDs can sit directly in USA, EU and Japan directories. Folder names supply regions until the serial is known. Keep related CUE and BIN files together.
+
+### Optional named account
+
+For an existing guest setup, leave this file absent. Otherwise create `/data/swanstation-smb.ini` locally on the console using a dedicated read-only account.
+
+```ini
+server=192.168.1.50
+share=PS1
+username=reader
+password=replace-locally
+```
+
+An optional `domain=` line is supported. Only the matching server and share use this account. Other shares use guest access. The file holds a plaintext password. Restrict access and keep it out of backups shared with others, screenshots and commits. Never include credentials in an address. A malformed account file can prevent SMB mounts. Remove the file and restart to return to guest mode.
 
 ## Console checks
 
@@ -18,6 +29,6 @@ Use an existing read-only guest share on a trusted LAN. This test build accepts 
 
 ## Build
 
-Run the PS5 SMB-test workflow. It builds the pinned libsmb2 client from source with the NASBridge compatibility files before running make. A bare make requires the same client/include and client/libsmb2.a prerequisites. The artifact contains PPSA98510.zip. Passing CI checks compilation and ZIP integrity only.
+Run the PS5 SMB-test6 workflow. It builds the pinned libsmb2 client from source with the NASBridge compatibility files before running make. A bare make requires the same client/include and client/libsmb2.a prerequisites. The artifact contains PPSA98510.zip. Passing CI checks compilation and ZIP integrity only.
 
 The guest transport is adapted from [PS5SX2-NASBridge](https://github.com/Finaldarkleaf/PS5SX2-NASBridge). The PS5 client uses [libsmb2](https://github.com/sahlberg/libsmb2/tree/3284118c1d94a09cbb87b2457e88dfca27c4fde5). Review dependency notices and relinking requirements before distribution.
