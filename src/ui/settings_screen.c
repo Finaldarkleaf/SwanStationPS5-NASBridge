@@ -32,6 +32,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <strings.h>
 
 /* ---------------------------------------------------------------- the rows */
 
@@ -79,6 +80,7 @@ enum Special
     SP_WHO,
     SP_HDTEX, /* drives the two core options for texture packs */
     SP_USBFOLDER, /* the games folder on USB drives, typed */
+    SP_SMB, SP_NETWORK_STATUS,
     SP_NFSHARES,  /* the NFS servers that hold games, typed */
     SP_DRIVES,    /* the extended and USB drives found, with their free space */
 };
@@ -337,6 +339,10 @@ static const Row SYSTEM[] = {
      APPLY_NOW, SP_NONE, true, BOOL_FIELD(restart_after_game), OFF_ON, 2, 0},
     {NULL, "Games folder on drives", "A folder name to look for games in on drives. It is looked for on /mnt/ext0/, /mnt/ext1/ and /mnt/usb0/ to /mnt/usb7/ at once, as the number changes with the drives plugged in: psx searches /mnt/usb0/psx, /mnt/usb1/psx and so on. Leave it empty to turn it off.",
      K_ACTION, APPLY_NOW, SP_USBFOLDER, true, NO_FIELD, NULL, 0, 0},
+    {NULL, "SMB shares", "Use smb://IP/share or smb://IP/share/folder. Separate multiple shares with semicolons. Guest by default. Keep passwords out of addresses.",
+     K_ACTION, APPLY_NOW, SP_SMB, true, NO_FIELD, NULL, 0, 0},
+    {NULL, "Network status", "Show connection status for your configured SMB and NFS shares.",
+     K_ACTION, APPLY_NOW, SP_NETWORK_STATUS, true, NO_FIELD, NULL, 0, 0},
     {NULL, "NFS shares", "Games on an NFS server of your network, as nfs:// addresses separated by ';'. Example: nfs://192.168.1.85/psx. The shelf lists them like a drive's; only SwanStationPS5 sees them. The server has to export the folder to the console. Rescan library connects the ones that did not.",
      K_ACTION, APPLY_NOW, SP_NFSHARES, true, NO_FIELD, NULL, 0, 0},
     {NULL, "NTFS disks", "Games on a USB disk formatted as NTFS, read straight from the disk and never copied. The shelf lists the Games folder on drives (and SwanStationPS5/games) of each disk; only SwanStationPS5 sees them. Rescan library looks for disks plugged in after the start. A disk Windows left in Fast Startup may not show its latest changes.", K_TOGGLE,
@@ -1108,6 +1114,25 @@ void manual_crop_edit(int grow, int dy, int dx, bool reset)
     }
 }
 
+static const char *network_list(bool smb)
+{
+    static char out[2][sizeof(app.global.nfs_shares)];
+    char *dst = out[smb];
+    *dst = 0;
+    const char *p = app.global.nfs_shares;
+    while (*p) {
+        size_t n = strcspn(p, ";\r\n");
+        const char *end = p+n;
+        while (p<end && (*p==' ' || *p=='\t')) ++p;
+        if (p<end && (!strncasecmp(p,"smb://",6)) == smb) {
+            if (*dst) strcat(dst, ";");
+            strncat(dst,p,(size_t)(end-p));
+        }
+        p = *end ? end+1 : end;
+    }
+    return dst;
+}
+
 static const char *value_label(const Row *r, char *buf, size_t size)
 {
     int v = read_value(r);
@@ -1134,7 +1159,11 @@ static const char *value_label(const Row *r, char *buf, size_t size)
     case SP_CREDITS: return "AngelXex";
     case SP_HOTKEYS: return tr("{Touchpad} + {R2} / {L2}");
     case SP_USBFOLDER: return app.global.usb_folder[0] ? app.global.usb_folder : tr("Off");
-    case SP_NFSHARES: return app.global.nfs_shares[0] ? app.global.nfs_shares : tr("Off");
+    case SP_SMB: case SP_NFSHARES: {
+        const char *v = network_list(r->special == SP_SMB);
+        return *v ? v : tr("Off");
+    }
+    case SP_NETWORK_STATUS: return "";
     case SP_UPDATE:
         switch (update_state())
         {
@@ -1987,7 +2016,7 @@ static void draw_rows(void)
         }
         case K_ACTION:
             icon_draw(ICON_CHEVRON_RIGHT, right - 36, ry + 21, 34, TH_TEXT_SOFT);
-            if (r->special == SP_UPDATE || r->special == SP_USBFOLDER || r->special == SP_NFSHARES)
+            if (r->special == SP_UPDATE || r->special == SP_USBFOLDER || r->special == SP_NFSHARES || r->special == SP_SMB || r->special == SP_NETWORK_STATUS)
                 text_draw_fit(right - 50, ry + 24, 22, FONT_REGULAR, TH_TEXT_SOFT, ALIGN_RIGHT, w - 520,
                               value_label(r, buf, sizeof(buf)));
             break;
@@ -2062,6 +2091,30 @@ void settings_nfs_shares_set(const char *text)
     app_rescan();
 }
 
+static void edit_network(const char *text, bool smb)
+{
+    char combined[sizeof(app.global.nfs_shares)];
+    const char *other = network_list(!smb);
+    const char *p = text;
+    while (*p) {
+        p += strspn(p," ;\r\n\t");
+        if (!*p) break;
+        size_t n = strcspn(p,";\r\n");
+        if (strncasecmp(p,smb ? "smb://" : "nfs://",6) || (smb && memchr(p,'@',n))) {
+            app_toast(smb ? "Use smb://IP/share without credentials" : "Use nfs://server/path");
+            return;
+        }
+        p += n;
+    }
+    if (snprintf(combined,sizeof(combined),"%s%s%s",other,*other && *text ? ";" : "",text) >= (int)sizeof(combined)) {
+        app_toast("Share list too long");
+        return;
+    }
+    settings_nfs_shares_set(combined);
+}
+static void edit_smb(const char *s) { edit_network(s,true); }
+static void edit_nfs(const char *s) { edit_network(s,false); }
+
 static void activate(const Row *r)
 {
     switch (r->special)
@@ -2097,6 +2150,13 @@ static void activate(const Row *r)
         sfx_play(SFX_SELECT);
         library_stats_open(SCREEN_SETTINGS);
         return;
+    case SP_NETWORK_STATUS: {
+        char status[400] = {0};
+        nfs_describe(status,sizeof(status));
+        app_toast_for(*status ? status : "No network shares configured",8.0f);
+        return;
+    }
+    case SP_SMB:
     case SP_NFSHARES:
         if (app.game)
         {
@@ -2104,9 +2164,10 @@ static void activate(const Row *r)
             return;
         }
         sfx_play(SFX_SELECT);
-        textinput_open(SCREEN_SETTINGS, "NFS shares",
-                       "Type one or more nfs:// addresses, separated by ';'. Example: nfs://192.168.1.85/psx",
-                       app.global.nfs_shares[0] ? app.global.nfs_shares : "nfs://192.168.1.85/psx", settings_nfs_shares_set);
+        if (r->special == SP_SMB)
+            textinput_open(SCREEN_SETTINGS, "SMB shares", "Use smb://IP/share. Separate shares with semicolons. No passwords.", network_list(true), edit_smb);
+        else
+            textinput_open(SCREEN_SETTINGS, "NFS shares", "Use nfs://server/path. Separate shares with semicolons.", network_list(false), edit_nfs);
         return;
     case SP_USBFOLDER:
         sfx_play(SFX_SELECT);
