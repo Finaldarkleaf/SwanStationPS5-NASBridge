@@ -1,3 +1,4 @@
+#include <SDL2/SDL.h>
 /*
  * SwanStationPS5 - the game shelf (home screen).
  * SPDX-License-Identifier: GPL-3.0-or-later
@@ -186,7 +187,9 @@ static int sort_mode;
 static int compare(const void *pa, const void *pb)
 {
     const Game *a = &app.library.games[*(const int *)pa], *b = &app.library.games[*(const int *)pb];
-    GameStats *sa = stats_get(a->id), *sb = stats_get(b->id);
+    const bool need_stats = sort_mode == SORT_RECENT || sort_mode == SORT_MOST_PLAYED;
+    GameStats *sa = need_stats ? stats_get(a->id) : NULL;
+    GameStats *sb = need_stats ? stats_get(b->id) : NULL;
     switch (sort_mode)
     {
     case SORT_RECENT:
@@ -2252,7 +2255,19 @@ void shelf_screen(uint32_t pressed)
     /* in Details: only Play down here; Choose a cover and Delete (held) are in the panel itself */
     const int details_glyphs[] = {GLYPH_CROSS, GLYPH_L3};
     const char *const details_labels[] = {"Play", "Delete save (hold)"};
-    const int details_count = game >= 0 && play_has_resume(&app.library.games[game], NULL) ? 2 : 1;
+    static int resume_game = -1;
+    static unsigned resume_checked;
+    static bool resume_available;
+    if (!S.details || game < 0) resume_game = -1;
+    else {
+        unsigned now = SDL_GetTicks();
+        if (game != resume_game || now - resume_checked >= 500) {
+            resume_available = play_has_resume(&app.library.games[game], NULL);
+            resume_game = game;
+            resume_checked = now;
+        }
+    }
+    const int details_count = resume_game >= 0 && resume_available ? 2 : 1;
     if (F.open)
     {
         static const int fglyphs[] = {GLYPH_CROSS, GLYPH_SQUARE, GLYPH_TRIANGLE, GLYPH_START, GLYPH_CIRCLE};
