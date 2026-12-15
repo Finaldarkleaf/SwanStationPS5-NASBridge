@@ -1,4 +1,4 @@
-name: PS5 SMB-test3
+name: PS5 SMB-test4
 on:
   workflow_dispatch:
   push:
@@ -55,7 +55,7 @@ jobs:
           unzip -tq dist/PPSA98510.zip
       - uses: actions/upload-artifact@v6
         with:
-          name: SwanStationPS5-SMB-test3
+          name: SwanStationPS5-SMB-test4
           path: dist/PPSA98510.zip
           if-no-files-found: error
           retention-days: 7
