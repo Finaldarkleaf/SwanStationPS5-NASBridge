@@ -146,7 +146,7 @@ const char *shelf_region_name(const char *serial)
 
 static bool in_category(const Game *g, int category)
 {
-    GameStats *st = stats_get(g->id);
+    GameStats *st = (category == CAT_RECENT || category == CAT_FAVORITES) ? stats_get(g->id) : NULL;
     switch (category)
     {
     case CAT_RECENT: return st && st->last_played > 0;
@@ -164,12 +164,21 @@ static bool in_category(const Game *g, int category)
     }
 }
 
+static int category_counts[CAT_COUNT];
+static bool category_valid[CAT_COUNT];
 static int category_size(int category)
 {
-    int n = 0;
-    for (int i = 0; i < app.library.count; ++i)
-        n += in_category(&app.library.games[i], category);
-    return n;
+    if (category == CAT_ALL) return app.library.count;
+    if (category < 0 || category >= CAT_COUNT) return 0;
+    if (!category_valid[category])
+    {
+        int n = 0;
+        for (int i = 0; i < app.library.count; ++i)
+            n += in_category(&app.library.games[i], category);
+        category_counts[category] = n;
+        category_valid[category] = true;
+    }
+    return category_counts[category];
 }
 
 static int sort_mode;
@@ -259,6 +268,7 @@ static bool matches_filter(const Game *g, const char *filter)
 
 static void build_view(int keep_game)
 {
+    memset(category_valid, 0, sizeof(category_valid));
     Settings *g = &app.global;
     if (g->shelf_category != CAT_ALL && category_size(g->shelf_category) == 0)
         g->shelf_category = CAT_ALL;
@@ -2028,6 +2038,7 @@ void shelf_screen(uint32_t pressed)
         start_black = true; /* this frame is still drawn: black, not the shelf for a moment */
         config_save(&app.global, app.paths.config);
         app_start_game(game, S.resume);
+        memset(category_valid, 0, sizeof(category_valid));
     }
     else if (S.launch_t > 0.0f)
     {
