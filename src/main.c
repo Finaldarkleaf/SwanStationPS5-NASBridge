@@ -3407,7 +3407,10 @@ int main(int argc, char **argv)
                 nfs_notify = false;
                 char detail[400], message[500];
                 const int why = nfs_first_failure(detail, sizeof(detail));
-                switch (why)
+                if (strstr(app.global.nfs_shares, "smb://") || strstr(app.global.nfs_shares,"SMB://")) {
+                    nfs_describe(message,sizeof(message));
+                    app_toast_for(*message ? message : "Check network share settings",6.0f);
+                } else switch (why)
                 {
                 case NFS_FAIL_NONE: app_toast("NFS share connected."); break;
                 case NFS_FAIL_NO_ANSWER: app_toast_for(tr("NFS share not connected: the server did not answer."), 6.0f); break;
