@@ -1,4 +1,4 @@
-name: PS5 baseline
+name: PS5 SMB-test
 on:
   workflow_dispatch:
   push:
@@ -18,14 +18,44 @@ jobs:
         run: |
           sudo apt-get update -qq
           sudo apt-get install -y clang-18 lld-18 llvm-18 make ninja-build ccache pkg-config python3 python3-venv python3-pil tar unzip wget libsdl2-dev
-      - name: Build unmodified PS5 application
+          curl -fsSL --retry 3 https://github.com/ps5-payload-dev/sdk/releases/download/v0.44/ps5-payload-sdk.zip -o sdk.zip
+          unzip -q sdk.zip
+          git clone https://github.com/sahlberg/libsmb2.git
+          git -C libsmb2 checkout 3284118c1d94a09cbb87b2457e88dfca27c4fde5
+      - name: Cross compile libsmb2
+        run: |
+          export LLVM_PATH=/usr/lib/llvm-18/bin PS5_PAYLOAD_SDK="$PWD/ps5-payload-sdk"
+          mkdir client
+          cd libsmb2
+          for feature in ARPA_INET_H ERRNO_H FCNTL_H INTTYPES_H LINGER NETDB_H NETINET_IN_H NETINET_TCP_H POLL_H SOCKADDR_LEN SOCKADDR_STORAGE SOCK_SIN_LEN STDINT_H STDIO_H STDLIB_H STRINGS_H STRING_H SYS_IOCTL_H SYS_SOCKET_H SYS_STAT_H SYS_TIME_H SYS_TYPES_H SYS_UIO_H TIME_H UNISTD_H; do
+            echo "#define HAVE_$feature 1"
+          done > include/config.h
+          echo '#define _U_ __attribute__((unused))' >> include/config.h
+          cat >> include/config.h <<'EOF'
+          #ifndef SOL_TCP
+          #define SOL_TCP 6
+          #endif
+          #define getaddrinfo smb2_getaddrinfo
+          #define freeaddrinfo smb2_freeaddrinfo
+          EOF
+          python3 ../smb/prepare-client.py .
+          "$PS5_PAYLOAD_SDK/bin/prospero-clang" -O2 -Iinclude -c ../smb/smb2_compat.c -o compat-ps5.o
+          failed=0
+          for src in $(awk '/^    .*\.c$/ {print $1}' lib/sources.cmake) aes_apple.c; do
+            "$PS5_PAYLOAD_SDK/bin/prospero-clang" -O2 -DHAVE_CONFIG_H -Iinclude -Ilib -Iinclude/smb2 -c "lib/$src" -o "$src.o" || failed=1
+          done
+          test "$failed" = 0
+          llvm-ar-18 rcs ../client/libsmb2.a *.o
+          cp -r include ../client/
+          git rev-parse HEAD > ../client/revision
+      - name: Build PS5 application with SMB
         run: |
           GITHUB_REPOSITORY=darkxex/SwanStationPS5 make
           test -s dist/PPSA98510/eboot.bin
           unzip -tq dist/PPSA98510.zip
       - uses: actions/upload-artifact@v6
         with:
-          name: SwanStationPS5-baseline
+          name: SwanStationPS5-SMB-test
           path: dist/PPSA98510.zip
           if-no-files-found: error
           retention-days: 7
