@@ -183,9 +183,9 @@ void stats_load(const char *root)
     {
         if (line[0] == '#')
             continue;
-        char *fields[7] = {0};
+        char *fields[8] = {0};
         int n = 0;
-        for (char *p = line; p && n < 7;)
+        for (char *p = line; p && n < 8;)
         {
             fields[n++] = p;
             p = strchr(p, '\t');
