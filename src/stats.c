@@ -15,6 +15,25 @@
 
 static GameStats *records;
 static int count, capacity;
+/* Bucket values are indices + 1 so growing records never invalidates the table. */
+static int *buckets;
+static size_t bucket_count;
+static size_t stats_slot(const char *id)
+{
+    unsigned hash = 2166136261u;
+    for (const unsigned char *p = (const unsigned char *)id; *p; ++p)
+        hash = (hash ^ *p) * 16777619u;
+    size_t i = hash & (bucket_count - 1);
+    while (buckets[i] && strcmp(records[buckets[i]-1].id, id))
+        i = (i + 1) & (bucket_count - 1);
+    return i;
+}
+static void stats_reset_index(void)
+{
+    free(buckets);
+    buckets = NULL;
+    bucket_count = 0;
+}
 static char path[SwanStationPS5_PATH_MAX];
 
 typedef struct
@@ -108,9 +127,29 @@ GameStats *stats_get(const char *id)
 {
     if (!id || !id[0])
         return NULL;
-    for (int i = 0; i < count; ++i)
-        if (strcmp(records[i].id, id) == 0)
-            return &records[i];
+    if ((size_t)count * 2 >= bucket_count)
+    {
+        size_t n = bucket_count ? bucket_count * 2 : 128;
+        if (n <= (size_t)count * 2) n = 128;
+        while (n <= (size_t)count * 2) n *= 2;
+        int *next = calloc(n, sizeof(*next));
+        stats_reset_index();
+        if (next)
+        {
+            buckets = next;
+            bucket_count = n;
+            for (int i = 0; i < count; ++i)
+                buckets[stats_slot(records[i].id)] = i + 1;
+        }
+    }
+    if (buckets)
+    {
+        int found = buckets[stats_slot(id)];
+        if (found) return &records[found - 1];
+    }
+    else
+        for (int i = 0; i < count; ++i)
+            if (!strcmp(records[i].id, id)) return &records[i];
     if (count == capacity)
     {
         int cap = capacity ? capacity * 2 : 64;
@@ -123,6 +162,7 @@ GameStats *stats_get(const char *id)
     GameStats *g = &records[count++];
     memset(g, 0, sizeof(*g));
     str_copy(g->id, sizeof(g->id), id);
+    if (buckets) buckets[stats_slot(g->id)] = count;
     g->ach_unlocked = -1;
     g->ach_soft = g->ach_hard = -1;
     return g;
@@ -133,6 +173,7 @@ void stats_load(const char *root)
     writer_flush();
     writer_start();
     path_join(path, sizeof(path), root, "stats.txt");
+    stats_reset_index();
     count = 0;
     FILE *f = fopen(path, "r");
     if (!f)
@@ -142,7 +183,7 @@ void stats_load(const char *root)
     {
         if (line[0] == '#')
             continue;
-        char *fields[6] = {0};
+        char *fields[7] = {0};
         int n = 0;
         for (char *p = line; p && n < 7;)
         {
@@ -228,6 +269,7 @@ void stats_shutdown(void)
     wake = NULL;
     lock = NULL;
     quit = false;
+    stats_reset_index();
     free(records);
     records = NULL;
     count = capacity = 0;
