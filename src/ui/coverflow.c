@@ -145,6 +145,22 @@ const char *shelf_region_name(const char *serial)
 
 /* ---------------------------------------------------------------- the view */
 
+static int game_region(const Game *g)
+{
+    if (g->serial[0]) return region_of(g->serial);
+    const char *folder = strrchr(g->folder, '/');
+    folder = folder ? folder+1 : g->folder;
+    if (!str_icmp(folder,"USA") || !str_icmp(folder,"US")) return 1;
+    if (!str_icmp(folder,"EU") || !str_icmp(folder,"Europe")) return 2;
+    if (!str_icmp(folder,"Japan") || !str_icmp(folder,"JP")) return 3;
+    return 0;
+}
+static const char *game_region_name(const Game *g)
+{
+    static const char *const names[] = {"Unknown region","USA","Europe","Japan"};
+    return tr(names[game_region(g)]);
+}
+
 static bool in_category(const Game *g, int category)
 {
     GameStats *st = (category == CAT_RECENT || category == CAT_FAVORITES) ? stats_get(g->id) : NULL;
@@ -153,9 +169,9 @@ static bool in_category(const Game *g, int category)
     case CAT_RECENT: return st && st->last_played > 0;
     case CAT_FAVORITES: return st && st->favorite;
     case CAT_MULTI_DISC: return g->discs > 1;
-    case CAT_USA: return region_of(g->serial) == 1;
-    case CAT_EUROPE: return region_of(g->serial) == 2;
-    case CAT_JAPAN: return region_of(g->serial) == 3;
+    case CAT_USA: return game_region(g) == 1;
+    case CAT_EUROPE: return game_region(g) == 2;
+    case CAT_JAPAN: return game_region(g) == 3;
     case CAT_MULTIPLAYER:
     {
         const GameInfo *info = gamedb_get(g->serial);
@@ -208,7 +224,7 @@ static int compare(const void *pa, const void *pb)
     }
     case SORT_REGION:
     {
-        int ra = region_of(a->serial), rb = region_of(b->serial);
+        int ra = game_region(a), rb = game_region(b);
         if (ra != rb)
             return ra - rb;
         break;
@@ -735,7 +751,7 @@ static void draw_details(const Game *g, float t)
         str_copy(players, sizeof(players), "1");
     struct { const char *label; const char *value; int icon; } rows[] = {
         {"Serial", g->serial[0] ? g->serial : tr("Unknown"), ICON_CARDS},
-        {"Region", shelf_region_name(g->serial), ICON_WORLD},
+        {"Region", game_region_name(g), ICON_WORLD},
         {"Genre", info && info->genre[0] ? info->genre : tr("Unknown"), ICON_CATEGORY},
         {"Released", released[0] ? released : tr("Unknown"), ICON_CLOCK},
         {"Players", players[0] ? players : tr("Unknown"), ICON_USER},
@@ -945,7 +961,7 @@ static void draw_info(const Game *g, float alpha)
     }
     char source[64];
     shelf_folder_tag(g, source, sizeof(source));
-    const char *tags[6] = {shelf_region_name(g->serial), g->serial[0] ? g->serial : tr("No serial"),
+    const char *tags[6] = {game_region_name(g), g->serial[0] ? g->serial : tr("No serial"),
                            discs, played_tag, when, source};
     float widths[6], total = 0;
     for (int i = 0; i < 6; ++i)
@@ -1305,7 +1321,7 @@ static void draw_grid(int game, float launch)
     if (st && st->ach_total > 0 && st->ach_unlocked >= 0)
         snprintf(ach, sizeof(ach), "%d / %d", st->ach_unlocked, st->ach_total);
     const char *labels[4] = {"Serial", "Region", "Played", "Achievements"};
-    const char *values[4] = {g->serial[0] ? g->serial : tr("Unknown"), shelf_region_name(g->serial),
+    const char *values[4] = {g->serial[0] ? g->serial : tr("Unknown"), game_region_name(g),
                              played[0] ? played : tr("Not yet"), ach[0] ? ach : tr("Unknown")};
     for (int i = 0; i < 4; ++i)
     {
