@@ -90,7 +90,40 @@ struct SmbClient {
         const auto end=path.find('/',1);
         share=path.substr(1,end-1);
         folder=end==std::string::npos ? "/" : path.substr(end);
+        // One optional account bound to an exact IPv4 server and share.
+        // Never pass secrets through URLs, logs, or the remote settings UI.
         guest=true;
+        FILE *cfg=fopen("/data/swanstation-smb.ini","rb");
+        if(cfg) {
+            std::string serverName,shareName,login,secret,realm;
+            char line[1024];
+            bool valid=true;
+            while(fgets(line,sizeof(line),cfg)) {
+                std::string row(line);
+                if(row.size()>=sizeof(line)-1){ valid=false; break; }
+                row.erase(row.find_last_not_of("\r\n")+1);
+                if(row.empty() || row[0]=='#') continue;
+                auto eq=row.find('=');
+                if(eq==std::string::npos){ valid=false; break; }
+                auto key=row.substr(0,eq), value=row.substr(eq+1);
+                if(key=="server") serverName=value;
+                else if(key=="share") shareName=value;
+                else if(key=="username") login=value;
+                else if(key=="password") secret=value;
+                else if(key=="domain") realm=value;
+                else valid=false;
+            }
+            valid=valid && !ferror(cfg);
+            fclose(cfg);
+            if(!valid || serverName.empty() || shareName.empty() || login.empty() || secret.empty()) {
+                state="Check swanstation-smb.ini"; return false;
+            }
+            if(host==serverName && share==shareName) {
+                user=login; password=secret; domain=realm; guest=false;
+            }
+        } else if(errno!=ENOENT) {
+            state="Cannot read swanstation-smb.ini"; return false;
+        }
         if(!connect(timeout,state)) return false;
         auto* d=smb2_opendir(ctx,folder.c_str()+1);
         if(!d){ state="SMB folder unavailable"; return false; }
