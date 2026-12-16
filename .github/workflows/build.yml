@@ -1,4 +1,4 @@
-name: PS5 SMB-test6
+name: PS5 SMB-test7
 on:
   workflow_dispatch:
   push:
@@ -98,9 +98,22 @@ jobs:
           GITHUB_REPOSITORY=darkxex/SwanStationPS5 make
           test -s dist/PPSA98510/eboot.bin
           unzip -tq dist/PPSA98510.zip
+          python3 - <<'PY'
+          import json, zipfile, pathlib, hashlib
+          with zipfile.ZipFile('dist/PPSA98510.zip') as z:
+              prefix='PPSA98510/sce_sys/'
+              meta=json.loads(z.read(prefix+'param.json'))
+              assert meta['titleId']=='PPSA98510'
+              assert meta['contentVersion']=='01.006.007'
+              title=meta['localizedParameters']['en-US']['titleName']
+              assert title=='SwanStationPS5-NASBridge'
+              icon=z.read(prefix+'icon0.png')
+              assert icon==pathlib.Path('sce_sys/icon0.png').read_bytes()
+              print('Verified dashboard',title,meta['contentVersion'],hashlib.sha256(icon).hexdigest())
+          PY
       - uses: actions/upload-artifact@v6
         with:
-          name: SwanStationPS5-SMB-test6
+          name: SwanStationPS5-SMB-test7
           path: dist/PPSA98510.zip
           if-no-files-found: error
           retention-days: 7
