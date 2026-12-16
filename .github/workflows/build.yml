@@ -1,4 +1,4 @@
-name: PS5 SMB-test8
+name: PS5 SMB-test9
 on:
   workflow_dispatch:
   push:
@@ -14,6 +14,37 @@ jobs:
         with:
           persist-credentials: false
           submodules: recursive
+      - name: Check SMB playlist creation and scan reset
+        run: |
+          cat >/tmp/playlist.c <<'EOF'
+          #include <assert.h>
+          #define SwanStationPS5_PATH_MAX 1024
+          #define MAX_DIR_FILES 64
+          typedef char NameBuf[256];
+          #include "smb_playlist.h"
+          #define ROOT "/nfs/smb/192.168.1.50/PSX/psx (europe)"
+          int main(void) {
+              NameBuf discs[]={"Example (Disc 1).chd","Example (Disc 2).chd","Example (Disc 3).chd"};
+              char path[1024],line[1024];
+              smb_register_set(ROOT,discs,3);
+              assert(library_smb_playlist(ROOT "/Example (Disc 1).chd","/tmp",path,sizeof(path))==3);
+              FILE *f=fopen(path,"rb");
+              assert(f);
+              for(int i=0;i<3;++i) {
+                  char expected[1024];
+                  snprintf(expected,sizeof(expected),ROOT "/%s\n",discs[i]);
+                  assert(fgets(line,sizeof(line),f) && !strcmp(line,expected));
+              }
+              assert(fgetc(f)==EOF);
+              fclose(f);
+              assert(!library_smb_playlist(ROOT "/Other.chd","/tmp",path,sizeof(path)));
+              smb_clear_sets();
+              assert(!library_smb_playlist(ROOT "/Example (Disc 1).chd","/tmp",path,sizeof(path)));
+          }
+          EOF
+          gcc -Isrc -Wall -Werror -fsanitize=address,undefined -no-pie /tmp/playlist.c -o /tmp/playlist
+          /tmp/playlist
+          git -C third_party/swanstation grep -nE 'IsAbsolutePath|IsAbsolute|\.m3u' -- 'src/*playlist*.cpp' 'src/*libretro*.cpp' | head -30 || true
       - name: Verify regional folder and filename recognition
         run: |
           cat >/tmp/regions.c <<'EOF'
@@ -134,7 +165,7 @@ jobs:
           PY
       - uses: actions/upload-artifact@v6
         with:
-          name: SwanStationPS5-SMB-test8
+          name: SwanStationPS5-SMB-test9
           path: dist/PPSA98510.zip
           if-no-files-found: error
           retention-days: 7
