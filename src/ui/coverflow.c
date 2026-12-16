@@ -1,3 +1,4 @@
+#include "../nas_region.h"
 #include <SDL2/SDL.h>
 /*
  * SwanStationPS5 - the game shelf (home screen).
@@ -148,12 +149,7 @@ const char *shelf_region_name(const char *serial)
 static int game_region(const Game *g)
 {
     if (g->serial[0]) return region_of(g->serial);
-    const char *folder = strrchr(g->folder, '/');
-    folder = folder ? folder+1 : g->folder;
-    if (!str_icmp(folder,"USA") || !str_icmp(folder,"US")) return 1;
-    if (!str_icmp(folder,"EU") || !str_icmp(folder,"Europe")) return 2;
-    if (!str_icmp(folder,"Japan") || !str_icmp(folder,"JP")) return 3;
-    return 0;
+    return nb_region(g->folder,g->path);
 }
 static const char *game_region_name(const Game *g)
 {
@@ -831,8 +827,8 @@ static void draw_header(void)
     const float title_x = TH_MARGIN - 20; /* the name and version sit 20 px further left, as the chips do */
     text_draw(title_x, 40, 44, FONT_BOLD, TH_TEXT, ALIGN_LEFT, SwanStationPS5_TITLE);
     const float title_w = text_width(44, FONT_BOLD, SwanStationPS5_TITLE);
-    text_draw(title_x + title_w + 14, 56, 22, FONT_REGULAR, TH_TEXT_DIM, ALIGN_LEFT, "Test 7");
-    const float x0 = title_x + title_w + 14 + text_width(22, FONT_REGULAR, "Test 7") + 40, y = 46,
+    text_draw(title_x + title_w + 14, 56, 22, FONT_REGULAR, TH_TEXT_DIM, ALIGN_LEFT, "Test 8");
+    const float x0 = title_x + title_w + 14 + text_width(22, FONT_REGULAR, "Test 8") + 40, y = 46,
                 h = 46;
     /* R1 Filter, top right: big, with no frame, so it is not missed. The chips have the room up to it. */
     const int filter_pad[1] = {GLYPH_R1};
