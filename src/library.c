@@ -1,3 +1,4 @@
+#include "nas_region.h"
 /*
  * SwanStationPS5 - game library scanning.
  * SPDX-License-Identifier: GPL-3.0-or-later
@@ -436,8 +437,8 @@ void library_smb_report(const Library *lib, char *out, size_t size)
     int games = 0;
     for (int i=0; i<lib->count; ++i)
         if (!strncmp(lib->games[i].path, "/nfs/smb/", 9)) ++games;
-    snprintf(out,size,"SMB shelf %d | CHDs in scanned folders %d (USA %d, EU %d, Japan %d) | Extra CHD discs grouped %d",
-             games,smb_chds,smb_regions[0],smb_regions[1],smb_regions[2],smb_grouped);
+    snprintf(out,size,"SMB %d games | %d CHDs | USA %d, EU %d, Japan %d, Other %d | Grouped extras %d",
+             games,smb_chds,smb_regions[0],smb_regions[1],smb_regions[2],smb_chds-smb_regions[0]-smb_regions[1]-smb_regions[2],smb_grouped);
 }
 
 static void scan_root(Library *lib, const char *root);
@@ -560,11 +561,6 @@ static void scan_root(Library *lib, const char *root)
     if (!d)
         return;
     const bool network = !strncmp(root, "/nfs/smb/", 9);
-    const char *folder = strrchr(root,'/');
-    folder = folder ? folder+1 : root;
-    int region = !str_icmp(folder,"USA") ? 0 :
-        (!str_icmp(folder,"EU") || !str_icmp(folder,"Europe")) ? 1 :
-        !str_icmp(folder,"Japan") ? 2 : -1;
     static struct { NameBuf name; unsigned char type; } entries[MAX_ROOT_ENTRIES];
     int n = 0;
     struct dirent *e;
@@ -574,7 +570,8 @@ static void scan_root(Library *lib, const char *root)
             continue;
         if (network && e->d_type == DT_REG && image_rank(e->d_name)==4) {
             ++smb_chds;
-            if (region>=0) ++smb_regions[region];
+            int region = nb_region(root, e->d_name);
+            if (region) ++smb_regions[region-1];
         }
         entries[n].type = e->d_type;
         str_copy(entries[n++].name, sizeof(NameBuf), e->d_name);
