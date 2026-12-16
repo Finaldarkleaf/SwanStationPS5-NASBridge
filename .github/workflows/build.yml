@@ -1,4 +1,4 @@
-name: PS5 SMB-test7
+name: PS5 SMB-test8
 on:
   workflow_dispatch:
   push:
@@ -14,6 +14,27 @@ jobs:
         with:
           persist-credentials: false
           submodules: recursive
+      - name: Verify regional folder and filename recognition
+        run: |
+          cat >/tmp/regions.c <<'EOF'
+          #include <assert.h>
+          #include "nas_region.h"
+          #define ROOT "/nfs/smb/192.168.1.1/PSX"
+          int main(void) {
+              assert(nb_region(ROOT,"1Xtreme (USA).chd")==1);
+              assert(nb_region(ROOT,"untagged.chd")==1);
+              assert(nb_region(ROOT "/psx (europe)","disc.chd")==2);
+              assert(nb_region(ROOT "/psx (japan)","disc.chd")==3);
+              assert(nb_region(ROOT "/psx (japan)","disc (Europe).chd")==2);
+              assert(nb_region(ROOT "/EU","disc.chd")==2);
+              assert(nb_region(ROOT "/Japan","disc.chd")==3);
+              assert(nb_region(ROOT "/USA","disc.chd")==1);
+              assert(nb_region(ROOT "/misc","disc.chd")==0);
+              assert(nb_region("/data/psx","disc.chd")==0);
+          }
+          EOF
+          gcc -Isrc -Wall -Werror /tmp/regions.c -o /tmp/regions
+          /tmp/regions
       - name: Exercise stats index growth and reset with 7074 titles
         run: |
           cat > /tmp/index.c <<'EOF'
@@ -113,7 +134,7 @@ jobs:
           PY
       - uses: actions/upload-artifact@v6
         with:
-          name: SwanStationPS5-SMB-test7
+          name: SwanStationPS5-SMB-test8
           path: dist/PPSA98510.zip
           if-no-files-found: error
           retention-days: 7
