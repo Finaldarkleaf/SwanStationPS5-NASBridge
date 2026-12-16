@@ -1,4 +1,4 @@
-name: PS5 NASBridge-v1.0.0-rc1
+name: PS5 NASBridge-v1.0.0-rc2
 on:
   workflow_dispatch:
   push:
@@ -141,11 +141,13 @@ jobs:
           git rev-parse HEAD > ../client/revision
       - name: Build PS5 application with SMB
         run: |
-          curl --retry 3 -fsSL https://raw.githubusercontent.com/Finaldarkleaf/PS5SX2-NASBridge/c1c7f519502ca1bf06a858a6d3e693b5d43ebfcf/pack/icon0.png -o /tmp/nasbridge.png
-          test "$(git hash-object /tmp/nasbridge.png)" = "1738ce2d2bf1d77d61225f3bee76d9b1c870bf6d"
+          base64 -d assets/disc-swan.png.b64 > sce_sys/icon0.png
+          echo 'b295a1f5572b1aadc5f42b43f97561fc06cd11e2d2a8a0262c6407e07c26100e  sce_sys/icon0.png' | sha256sum -c -
           python3 - <<'PY'
           from PIL import Image
-          Image.open('/tmp/nasbridge.png').convert('RGB').resize((512,512), Image.Resampling.LANCZOS).save('sce_sys/icon0.png')
+          with Image.open('sce_sys/icon0.png') as img:
+              assert img.size == (512,512) and img.mode == 'RGB'
+              img.verify()
           PY
           GITHUB_REPOSITORY=darkxex/SwanStationPS5 make
           test -s dist/PPSA98510/eboot.bin
@@ -157,7 +159,7 @@ jobs:
               prefix='PPSA98510/sce_sys/'
               meta=json.loads(z.read(prefix+'param.json'))
               assert meta['titleId']=='PPSA98510'
-              assert meta['contentVersion']=='01.006.008'
+              assert meta['contentVersion']=='01.006.009'
               title=meta['localizedParameters']['en-US']['titleName']
               assert title=='SwanStationPS5-NASBridge'
               icon=z.read(prefix+'icon0.png')
@@ -166,7 +168,7 @@ jobs:
           PY
       - uses: actions/upload-artifact@v6
         with:
-          name: SwanStationPS5-NASBridge-v1.0.0-rc1
+          name: SwanStationPS5-NASBridge-v1.0.0-rc2
           path: dist/PPSA98510.zip
           if-no-files-found: error
           retention-days: 7
