@@ -567,6 +567,8 @@ static void rescan_async_start(const char *const *roots, int count, const char *
     }
 }
 
+extern void library_smb_report(const Library *, char *, size_t);
+char nasbridge_report[256] = "Waiting for the SMB scan";
 static void rescan_async_poll(void)
 {
     if (!scan_async.thread || app.game || !SDL_AtomicGet(&scan_async.done))
@@ -577,6 +579,8 @@ static void rescan_async_poll(void)
     SDL_AtomicSet(&scan_async.done, 0);
     library_free(&app.library);
     app.library = scan_async.lib;
+    library_smb_report(&app.library, nasbridge_report, sizeof(nasbridge_report));
+    SwanStationPS5_log("%s",nasbridge_report);
     memset(&scan_async.lib, 0, sizeof(scan_async.lib));
     if (dg_active)
         library_add_game(&app.library, &dg);
@@ -665,6 +669,7 @@ void app_rescan(void)
     if (nfs_rescan_from_mount && !app.game)
     {
         restore_smb_shelf(roots + nfs_first, nfs_count);
+        str_copy(nasbridge_report,sizeof(nasbridge_report),"Scanning network games...");
         rescan_async_start(roots, root_count, index, nfs_first, shared_count);
         return;
     }
