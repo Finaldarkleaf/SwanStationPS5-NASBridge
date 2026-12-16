@@ -1,4 +1,4 @@
-name: PS5 SMB-test9
+name: PS5 NASBridge-v1.0.0-rc1
 on:
   workflow_dispatch:
   push:
@@ -153,10 +153,11 @@ jobs:
           python3 - <<'PY'
           import json, zipfile, pathlib, hashlib
           with zipfile.ZipFile('dist/PPSA98510.zip') as z:
+              assert z.getinfo('PPSA98510/eboot.bin').file_size > 0
               prefix='PPSA98510/sce_sys/'
               meta=json.loads(z.read(prefix+'param.json'))
               assert meta['titleId']=='PPSA98510'
-              assert meta['contentVersion']=='01.006.007'
+              assert meta['contentVersion']=='01.006.008'
               title=meta['localizedParameters']['en-US']['titleName']
               assert title=='SwanStationPS5-NASBridge'
               icon=z.read(prefix+'icon0.png')
@@ -165,7 +166,7 @@ jobs:
           PY
       - uses: actions/upload-artifact@v6
         with:
-          name: SwanStationPS5-SMB-test9
+          name: SwanStationPS5-NASBridge-v1.0.0-rc1
           path: dist/PPSA98510.zip
           if-no-files-found: error
           retention-days: 7
