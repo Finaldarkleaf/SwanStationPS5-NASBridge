@@ -1,0 +1,33 @@
+name: Prepare tested v1.0.0
+on:
+  push:
+    paths: ['.github/workflows/prepare-v1.yml']
+permissions:
+  contents: write
+  actions: read
+jobs:
+  prepare:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Check history and package exact console-tested artifacts
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          git log --all -p --no-ext-diff --format=%B > "$RUNNER_TEMP/history"
+          if grep -Eq '192[.]168[.]51[.]128|gh[pousr]_[A-Za-z0-9]{35,}|github_pat_[A-Za-z0-9_]{50,}|BEGIN (RSA |OPENSSH |EC )?PRIVATE KEY|AKIA[A-Z0-9]{16}' "$RUNNER_TEMP/history"; then echo "Review history"; exit 1; fi
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/16976895574/zip" > tested.zip
+          echo 'e1f9e9efe1ab1c635897b761871bf479bc45c8e937d3fc71bb5a64f4280c4eca  tested.zip' | sha256sum -c -
+          unzip -q tested.zip -d bundle
+          (cd bundle && sha256sum -c SHA256SUMS && unzip -tq PPSA98510.zip)
+          cp LICENSE INSTALLER.md NASBRIDGE.md THIRD_PARTY_NOTICES.md README.md RELEASE.md bundle/
+          curl -fsSL --retry 3 https://raw.githubusercontent.com/sahlberg/libsmb2/3284118c1d94a09cbb87b2457e88dfca27c4fde5/LICENCE-LGPL-2.1.txt -o bundle/LICENCE-LGPL-2.1.txt
+          (cd bundle && zip -q ../SwanStationPS5-NASBridge-v1.0.0.zip *)
+          cp bundle/SwanStationPS5-NASBridge.elf .
+          sha256sum SwanStationPS5-NASBridge.elf SwanStationPS5-NASBridge-v1.0.0.zip | tee SHA256SUMS
+          gh release create v1.0.0 --draft --target "$GITHUB_SHA" --title 'SwanStationPS5-NASBridge v1.0.0' --notes-file RELEASE.md SwanStationPS5-NASBridge.elf SwanStationPS5-NASBridge-v1.0.0.zip SHA256SUMS
+          gh release view v1.0.0 --json isDraft,assets --jq '[.isDraft, (.assets[] | [.name,.size])] '
