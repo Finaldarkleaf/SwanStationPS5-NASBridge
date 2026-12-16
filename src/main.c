@@ -2259,6 +2259,13 @@ void app_start_game(int index, bool resume)
     }
     plat_audio_open(host_sample_rate());
     plat_audio_clear();
+    if (g->discs > 1 && !strncmp(g->path,"/nfs/smb/",9)) {
+        char report[128];
+        int actual=host_disc_count();
+        snprintf(report,sizeof(report),"SMB: core detected %d of %d discs",actual,g->discs);
+        app_toast_for(report,6.0f);
+        SwanStationPS5_log("%s",report);
+    }
     ra_game_loaded(g->path);
     if (ra_hardcore())
         cheats_clear(&app.cheats); /* hardcore: no cheats */
