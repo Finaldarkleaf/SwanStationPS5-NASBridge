@@ -827,8 +827,8 @@ static void draw_header(void)
     const float title_x = TH_MARGIN - 20; /* the name and version sit 20 px further left, as the chips do */
     text_draw(title_x, 40, 44, FONT_BOLD, TH_TEXT, ALIGN_LEFT, SwanStationPS5_TITLE);
     const float title_w = text_width(44, FONT_BOLD, SwanStationPS5_TITLE);
-    text_draw(title_x + title_w + 14, 56, 22, FONT_REGULAR, TH_TEXT_DIM, ALIGN_LEFT, "Test 8");
-    const float x0 = title_x + title_w + 14 + text_width(22, FONT_REGULAR, "Test 8") + 40, y = 46,
+    text_draw(title_x + title_w + 14, 56, 22, FONT_REGULAR, TH_TEXT_DIM, ALIGN_LEFT, "Test 9");
+    const float x0 = title_x + title_w + 14 + text_width(22, FONT_REGULAR, "Test 9") + 40, y = 46,
                 h = 46;
     /* R1 Filter, top right: big, with no frame, so it is not missed. The chips have the room up to it. */
     const int filter_pad[1] = {GLYPH_R1};
