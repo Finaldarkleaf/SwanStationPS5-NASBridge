@@ -1290,8 +1290,16 @@ bool host_load(const char *game_path, const char *serial, const Paths *paths, co
     multitap = settings->multitap;
     apply_devices(settings);
     STEP("retro_load_game");
-    disc_restore(game_path);
-    struct retro_game_info info = {game_path, NULL, 0, NULL};
+    /* Preserve the original disc path for card and save identity. */
+    static char playlist[SwanStationPS5_PATH_MAX];
+    const char *media = game_path;
+    if (!strncmp(game_path,"/nfs/smb/",9) && str_icmp(path_ext(game_path),"m3u")) {
+        extern int library_smb_playlist(const char *, const char *, char *, size_t);
+        if (library_smb_playlist(game_path, paths->cache, playlist, sizeof(playlist)) > 1)
+            media = playlist;
+    }
+    disc_restore(media);
+    struct retro_game_info info = {media, NULL, 0, NULL};
     sbi_missing = false;
     if (!core->load_game(&info))
     {
