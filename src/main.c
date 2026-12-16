@@ -2263,7 +2263,8 @@ void app_start_game(int index, bool resume)
         char report[128];
         int actual=host_disc_count();
         snprintf(report,sizeof(report),"SMB: core detected %d of %d discs",actual,g->discs);
-        app_toast_for(report,6.0f);
+        if (actual != g->discs)
+            app_toast_for(report,6.0f);
         SwanStationPS5_log("%s",report);
     }
     ra_game_loaded(g->path);
