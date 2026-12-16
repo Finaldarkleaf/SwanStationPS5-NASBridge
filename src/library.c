@@ -400,6 +400,7 @@ static int cmp_names(const void *a, const void *b)
 }
 
 typedef char NameBuf[256];
+#include "smb_playlist.h"
 
 /* Reads up to MAX_DIR_FILES loadable entries of `dir`, sorted by name. */
 static int list_images(const char *dir, NameBuf *names)
@@ -532,7 +533,12 @@ static bool scan_game_folder(Library *lib, const char *dir, const char *folder_n
         char file[160];
         snprintf(file, sizeof(file), "%.150s.m3u", g->title);
         path_join(m3u, sizeof(m3u), dir, file);
-        if (write_m3u(m3u, discs, disc_count))
+        if (!strncmp(dir,"/nfs/smb/",9)) {
+            smb_register_set(dir, discs, disc_count);
+            path_join(g->path, sizeof(g->path), dir, discs[0]);
+            g->discs = disc_count;
+        }
+        else if (write_m3u(m3u, discs, disc_count))
         {
             str_copy(g->path, sizeof(g->path), m3u);
             g->discs = disc_count;
@@ -674,6 +680,7 @@ static void scan_root(Library *lib, const char *root)
         }
         else
             str_copy(g->path, sizeof(g->path), first);
+        if (network) smb_register_set(root, discs, count);
         if (network && rank == 4) smb_grouped += count-1;
         g->discs = count;
         set_disc_name(g, discs[0]);
@@ -776,6 +783,7 @@ static void drop_same_path(Library *lib)
 
 void library_scan_append(Library *lib, const char *const *roots, int root_count)
 {
+    smb_clear_sets();
     smb_chds = smb_grouped = 0;
     memset(smb_regions, 0, sizeof(smb_regions));
     sorted_serials = serial_cache_count;
