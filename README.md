@@ -1,4 +1,24 @@
+# SwanStationPS5-NASBridge
 
+**v1.0.0 RC1** · [Installation and SMB setup](NASBRIDGE.md) · [Candidate build](../../actions/runs/49710421443) · [Credits](THIRD_PARTY_NOTICES.md)
+
+Play your PS1 disc backups from a read-only SMB share on PS5. This fork of [darkxex’s SwanStationPS5](https://github.com/darkxex/SwanStationPS5) keeps the original local and NFS options.
+
+**Back up before installing.** The fork uses the original title ID `PPSA98510` and replaces the original app.
+
+## What's new in v1.0.0
+
+- Add a share under **Settings → System → SMB shares**. Check **Network status** for connection errors.
+- Browse large libraries with cached filter counts, faster play-history lookups and cover loading focused on nearby games.
+- Check regional CHD totals in **SMB scan report**. Group matching discs on one shelf entry and switch discs from the pause menu.
+
+### Console testing
+
+The Test 9 build scanned 7,077 CHDs and grouped 457 extra discs into a library of 6,620 games. Testing included a Final Fantasy VIII disc swap, memory card saves, save states, returning to the shelf and a Crash Team Racing RetroAchievements unlock that synced online. RC1 needs a final console check. Named SMB accounts and NFS have not been retested for this candidate.
+
+## Upstream reference
+
+The following guide and screenshots describe the original project. For NASBridge installation and builds, use the [fork guide](NASBRIDGE.md). The optional USB disc daemon is separate from the RC1 artifact.
 
 <p align="center">
   <img src="sce_sys/launch-background-source.png" alt="SwanStationPS5" width="100%">
@@ -127,7 +147,7 @@ The PS5 has no laser for CDs, so PS1 discs are played from an external **USB CD 
 
 ### The flow, with the disc daemon (the app can be closed)
 
-1. **Once per console start**, send the payload `SwanStationPS5-DiscDaemon.elf` (it is attached to every [release](../../releases/latest), next to the zip; it is not inside the zip) to the ELF loader of your console, with the app closed:
+1. **Once per console start**, send the payload `SwanStationPS5-DiscDaemon.elf` (it is attached to every [release](https://github.com/darkxex/SwanStationPS5/releases/latest), next to the zip; it is not inside the zip) to the ELF loader of your console, with the app closed:
    ```bash
    socat -t 99999999 - TCP:<PS5 IP>:9021 < SwanStationPS5-DiscDaemon.elf
    ```
@@ -237,7 +257,7 @@ A USB disk or hard drive formatted as NTFS (the format of most Windows disks) wo
 
 ## Getting started
 
-1. **Download** `PPSA98510.zip` from the [latest release](../../releases/latest) and extract it. Inside is the `PPSA98510` folder. The PC tool is in the repository (`tools/SwanStationPS5_sync.py`).
+1. **Download** `PPSA98510.zip` from the [latest release](https://github.com/darkxex/SwanStationPS5/releases/latest) and extract it. Inside is the `PPSA98510` folder. The PC tool is in the repository (`tools/SwanStationPS5_sync.py`).
 2. **Install the app.** Copy the `PPSA98510` folder to `/data/homebrew/` on the PS5 over FTP. Then set its permissions to `777`: in FileZilla, right-click the folder → *File permissions* → `777`, recurse into subdirectories. Without this, the PS5 says *"Can't start the game or app"* (CE-107750-0). The PC tool does all of this for you:
    ```bash
    python tools/SwanStationPS5_sync.py app --app-dir PPSA98510 --host <PS5 IP>
@@ -445,6 +465,8 @@ It remembers what is already on the console, so you can run it again whenever yo
 - The PS5's own keyboard and on-screen keyboard aren't used, so text entry (like the RetroAchievements sign-in) happens on the PC.
 
 ## Building from source
+
+**NASBridge builds** require the [SMB client build steps](NASBRIDGE.md#build) before the upstream build instructions below.
 
 To build the PS5 app on Linux or WSL (Ubuntu 24.04):
 
