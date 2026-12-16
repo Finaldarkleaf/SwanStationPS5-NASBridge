@@ -1,12 +1,12 @@
-# SwanStationPS5-NASBridge v1.0.0 RC2
+# SwanStationPS5-NASBridge v1.0.0 RC3
 
 ## Install or upgrade
 
 This build shares **PPSA98510** with SwanStationPS5. Installing it replaces the existing app. Back up the app, saves, memory cards and settings first. Keep the previous package for rollback.
 
-1. Download the RC2 artifact from [Actions](../../actions/runs/49718177682). Extract the artifact, then extract `PPSA98510.zip`.
+1. Download the RC3 artifact from [Actions](../../actions/runs/49723660534). Extract the artifact, then extract `PPSA98510.zip`.
 2. Close the emulator. On a PS5 already set up for SwanStationPS5, copy the extracted folder to `/data/homebrew/`. Check that the executable is at `/data/homebrew/PPSA98510/eboot.bin`. Keep the existing data folders intact. For first-time setup see [requirements](README.md#what-you-need) and [installation](README.md#getting-started).
-3. Restart ShadowMountPlus or reboot. Look for **SwanStationPS5-NASBridge** on the dashboard and **v1.0.0** on the shelf. The Disc Swan icon is packaged by the Actions workflow. The PS5 package version is **01.006.009**.
+3. Restart ShadowMountPlus or reboot. Look for **SwanStationPS5-NASBridge** on the dashboard and **v1.0.0** on the shelf. The Actions workflow packages the Disc Swan icon and converts the approved artwork to two 3840 × 2160 BC7 textures for the dashboard and launch screen. The PS5 package version is **01.006.010**.
 4. To roll back, close the emulator and restore the previous app folder from backup.
 
 ## Connect an SMB share
