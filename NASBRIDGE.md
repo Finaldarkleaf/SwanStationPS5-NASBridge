@@ -1,12 +1,25 @@
-# SwanStationPS5-NASBridge • SMB test build
+# SwanStationPS5-NASBridge v1.0.0 RC1
 
-This development build uses the original title ID `PPSA98510`. Back up the existing application and saves before installing over it. Keep a known working build for rollback.
+## Install or upgrade
 
-## Test 6 network settings
+This build shares **PPSA98510** with SwanStationPS5. Installing it replaces the existing app. Back up the app, saves, memory cards and settings first. Keep the previous package for rollback.
+
+1. Download the RC1 artifact from [Actions](../../actions/runs/49710421443). Extract the artifact, then extract `PPSA98510.zip`.
+2. Close the emulator. On a PS5 already set up for SwanStationPS5, copy the extracted folder to `/data/homebrew/`. Check that the executable is at `/data/homebrew/PPSA98510/eboot.bin`. Keep the existing data folders intact. For first-time setup see [requirements](README.md#what-you-need) and [installation](README.md#getting-started).
+3. Restart ShadowMountPlus or reboot. Look for **SwanStationPS5-NASBridge** on the dashboard and **v1.0.0** on the shelf. The PS5 package version is **01.006.008**.
+4. To roll back, close the emulator and restore the previous app folder from backup.
+
+## Connect an SMB share
 
 Open **Settings → System → SMB shares**. Existing guest addresses carry over. Enter an IPv4 address such as `smb://192.168.1.50/PS1` and use semicolons between shares. NFS addresses have their own entry. **Network status** shows the last mount result. Restart after changing account details.
 
-CHDs can sit directly in USA, EU and Japan directories. Folder names supply regions until the serial is known. Keep related CUE and BIN files together.
+For example, a share named `PS1` can contain all three of these files:
+
+- `1Xtreme (USA).chd`
+- `psx (europe)/Example (Europe).chd`
+- `psx (japan)/Example (Japan).chd`
+
+Use **L3** on the shelf to reload. Under **Settings → System**, open **SMB scan report** for regional counts and grouped discs. The shelf counts a multi-disc set once. Keep the same base name and region for each disc, for example `Example (USA) (Disc 1).chd` and `Example (USA) (Disc 2).chd`. At a game's disc prompt, open the pause menu, change **Disc** with left or right and resume. Keep related CUE and BIN files together.
 
 ### Optional named account
 
@@ -29,6 +42,6 @@ An optional `domain=` line is supported. Only the matching server and share use 
 
 ## Build
 
-Run the PS5 SMB-test6 workflow. It builds the pinned libsmb2 client from source with the NASBridge compatibility files before running make. A bare make requires the same client/include and client/libsmb2.a prerequisites. The artifact contains PPSA98510.zip. Passing CI checks compilation and ZIP integrity only.
+Run the [PS5 NASBridge workflow](.github/workflows/build.yml) with recursive submodules. It builds the pinned libsmb2 client from source with the NASBridge compatibility files before running make. A bare make requires the same client/include and client/libsmb2.a prerequisites. The artifact contains PPSA98510.zip. CI checks helper tests, compilation, ZIP integrity, executable presence, title, version and icon. Console testing is separate.
 
 The guest transport is adapted from [PS5SX2-NASBridge](https://github.com/Finaldarkleaf/PS5SX2-NASBridge). The PS5 client uses [libsmb2](https://github.com/sahlberg/libsmb2/tree/3284118c1d94a09cbb87b2457e88dfca27c4fde5). Review dependency notices and relinking requirements before distribution.
