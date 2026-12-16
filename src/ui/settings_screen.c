@@ -80,7 +80,7 @@ enum Special
     SP_WHO,
     SP_HDTEX, /* drives the two core options for texture packs */
     SP_USBFOLDER, /* the games folder on USB drives, typed */
-    SP_SMB, SP_NETWORK_STATUS,
+    SP_SMB, SP_NETWORK_STATUS, SP_SMB_REPORT,
     SP_NFSHARES,  /* the NFS servers that hold games, typed */
     SP_DRIVES,    /* the extended and USB drives found, with their free space */
 };
@@ -341,6 +341,8 @@ static const Row SYSTEM[] = {
      K_ACTION, APPLY_NOW, SP_USBFOLDER, true, NO_FIELD, NULL, 0, 0},
     {NULL, "SMB shares", "Use smb://IP/share or smb://IP/share/folder. Separate multiple shares with semicolons. Guest by default. Keep passwords out of addresses.",
      K_ACTION, APPLY_NOW, SP_SMB, true, NO_FIELD, NULL, 0, 0},
+    {NULL, "SMB scan report", "Press X to compare CHD counts across regional folders with the shelf total. Extra discs grouped counts automatic multi-disc matches. Playlists and single-game subfolders are counted differently.",
+     K_ACTION, APPLY_NOW, SP_SMB_REPORT, true, NO_FIELD, NULL, 0, 0},
     {NULL, "Network status", "Show connection status for your configured SMB and NFS shares.",
      K_ACTION, APPLY_NOW, SP_NETWORK_STATUS, true, NO_FIELD, NULL, 0, 0},
     {NULL, "NFS shares", "Games on an NFS server of your network, as nfs:// addresses separated by ';'. Example: nfs://192.168.1.85/psx. The shelf lists them like a drive's; only SwanStationPS5 sees them. The server has to export the folder to the console. Rescan library connects the ones that did not.",
@@ -1163,7 +1165,7 @@ static const char *value_label(const Row *r, char *buf, size_t size)
         const char *v = network_list(r->special == SP_SMB);
         return *v ? v : tr("Off");
     }
-    case SP_NETWORK_STATUS: return "";
+    case SP_SMB_REPORT: case SP_NETWORK_STATUS: return "";
     case SP_UPDATE:
         switch (update_state())
         {
@@ -2016,7 +2018,7 @@ static void draw_rows(void)
         }
         case K_ACTION:
             icon_draw(ICON_CHEVRON_RIGHT, right - 36, ry + 21, 34, TH_TEXT_SOFT);
-            if (r->special == SP_UPDATE || r->special == SP_USBFOLDER || r->special == SP_NFSHARES || r->special == SP_SMB || r->special == SP_NETWORK_STATUS)
+            if (r->special == SP_UPDATE || r->special == SP_USBFOLDER || r->special == SP_NFSHARES || r->special == SP_SMB || r->special == SP_NETWORK_STATUS || r->special == SP_SMB_REPORT)
                 text_draw_fit(right - 50, ry + 24, 22, FONT_REGULAR, TH_TEXT_SOFT, ALIGN_RIGHT, w - 520,
                               value_label(r, buf, sizeof(buf)));
             break;
@@ -2150,6 +2152,11 @@ static void activate(const Row *r)
         sfx_play(SFX_SELECT);
         library_stats_open(SCREEN_SETTINGS);
         return;
+    case SP_SMB_REPORT: {
+        extern char nasbridge_report[256];
+        app_toast_for(nasbridge_report, 12.0f);
+        return;
+    }
     case SP_NETWORK_STATUS: {
         char status[400] = {0};
         nfs_describe(status,sizeof(status));
