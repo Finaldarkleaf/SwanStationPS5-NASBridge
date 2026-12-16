@@ -1,4 +1,4 @@
-name: PS5 NASBridge-v1.0.0-rc2
+name: PS5 NASBridge-v1.0.0-rc3
 on:
   workflow_dispatch:
   push:
@@ -113,6 +113,29 @@ jobs:
           unzip -q sdk.zip
           git clone https://github.com/sahlberg/libsmb2.git
           git -C libsmb2 checkout 3284118c1d94a09cbb87b2457e88dfca27c4fde5
+      - name: Prepare and verify both Disc Swan backgrounds
+        run: |
+          python3 -m venv --system-site-packages /tmp/art
+          /tmp/art/bin/pip install --only-binary=:all: ispc_texcomp
+          base64 -d art/disc-swan-background.png.b64 > sce_sys/launch-background-source.png
+          /tmp/art/bin/python - <<'PY'
+          import struct, pathlib, ispc_texcomp as bc
+          from PIL import Image, ImageOps
+          root = pathlib.Path('sce_sys')
+          src = Image.open(root/'launch-background-source.png').convert('RGBA')
+          img = ImageOps.contain(src,(3840,2160),Image.Resampling.LANCZOS)
+          frame = Image.new('RGBA',(3840,2160),'black')
+          frame.paste(img,((3840-img.width)//2,(2160-img.height)//2))
+          pixels = bc.RGBASurface(frame.tobytes(),3840,2160)
+          blocks = bc.compress_blocks_bc7(pixels,bc.BC7EncSettings.from_profile('basic'))
+          assert len(blocks)==3840*2160
+          header = [124,0x81007,2160,3840,len(blocks),0,1]+[0]*11
+          header += [32,4,0x30315844]+[0]*5+[0x1000]+[0]*4+[98,3,0,1,0]
+          dds = b'DDS '+struct.pack('<36I',*header)+blocks
+          pathlib.Path('/tmp/disc-swan.dds').write_bytes(dds)
+          for name in ['pic0.dds','pic1.dds']:
+              (root/name).write_bytes(dds)
+          PY
       - name: Cross compile libsmb2
         run: |
           export LLVM_PATH=/usr/lib/llvm-18/bin PS5_PAYLOAD_SDK="$PWD/ps5-payload-sdk"
@@ -159,16 +182,18 @@ jobs:
               prefix='PPSA98510/sce_sys/'
               meta=json.loads(z.read(prefix+'param.json'))
               assert meta['titleId']=='PPSA98510'
-              assert meta['contentVersion']=='01.006.009'
+              assert meta['contentVersion']=='01.006.010'
               title=meta['localizedParameters']['en-US']['titleName']
               assert title=='SwanStationPS5-NASBridge'
+              for name in ('pic0.dds','pic1.dds'):
+                  assert z.read(prefix+name)==pathlib.Path('/tmp/disc-swan.dds').read_bytes()
               icon=z.read(prefix+'icon0.png')
               assert icon==pathlib.Path('sce_sys/icon0.png').read_bytes()
               print('Verified dashboard',title,meta['contentVersion'],hashlib.sha256(icon).hexdigest())
           PY
       - uses: actions/upload-artifact@v6
         with:
-          name: SwanStationPS5-NASBridge-v1.0.0-rc2
+          name: SwanStationPS5-NASBridge-v1.0.0-rc3
           path: dist/PPSA98510.zip
           if-no-files-found: error
           retention-days: 7
