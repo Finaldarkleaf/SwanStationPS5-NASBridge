@@ -429,6 +429,17 @@ static bool write_m3u(const char *path, NameBuf *discs, int count)
     return fclose(f) == 0;
 }
 
+/* Scanner-owned counters, copied to the UI only when the worker joins. */
+static int smb_chds, smb_regions[3], smb_grouped;
+void library_smb_report(const Library *lib, char *out, size_t size)
+{
+    int games = 0;
+    for (int i=0; i<lib->count; ++i)
+        if (!strncmp(lib->games[i].path, "/nfs/smb/", 9)) ++games;
+    snprintf(out,size,"SMB shelf %d | CHDs in scanned folders %d (USA %d, EU %d, Japan %d) | Extra CHD discs grouped %d",
+             games,smb_chds,smb_regions[0],smb_regions[1],smb_regions[2],smb_grouped);
+}
+
 static void scan_root(Library *lib, const char *root);
 
 /* A folder of disc files is one game when they are its discs ("Game (Disc 1)", "Game CD2"...): else it is a folder of
@@ -548,6 +559,12 @@ static void scan_root(Library *lib, const char *root)
     DIR *d = opendir(root);
     if (!d)
         return;
+    const bool network = !strncmp(root, "/nfs/smb/", 9);
+    const char *folder = strrchr(root,'/');
+    folder = folder ? folder+1 : root;
+    int region = !str_icmp(folder,"USA") ? 0 :
+        (!str_icmp(folder,"EU") || !str_icmp(folder,"Europe")) ? 1 :
+        !str_icmp(folder,"Japan") ? 2 : -1;
     static struct { NameBuf name; unsigned char type; } entries[MAX_ROOT_ENTRIES];
     int n = 0;
     struct dirent *e;
@@ -555,6 +572,10 @@ static void scan_root(Library *lib, const char *root)
     {
         if (e->d_name[0] == '.')
             continue;
+        if (network && e->d_type == DT_REG && image_rank(e->d_name)==4) {
+            ++smb_chds;
+            if (region>=0) ++smb_regions[region];
+        }
         entries[n].type = e->d_type;
         str_copy(entries[n++].name, sizeof(NameBuf), e->d_name);
     }
@@ -656,6 +677,7 @@ static void scan_root(Library *lib, const char *root)
         }
         else
             str_copy(g->path, sizeof(g->path), first);
+        if (network && rank == 4) smb_grouped += count-1;
         g->discs = count;
         set_disc_name(g, discs[0]);
         finish_game(g);
@@ -757,6 +779,8 @@ static void drop_same_path(Library *lib)
 
 void library_scan_append(Library *lib, const char *const *roots, int root_count)
 {
+    smb_chds = smb_grouped = 0;
+    memset(smb_regions, 0, sizeof(smb_regions));
     sorted_serials = serial_cache_count;
     if (sorted_serials > 1) qsort(serial_cache, sorted_serials, sizeof(SerialEntry), compare_serial_path);
     for (int i = 0; i < root_count; ++i)
