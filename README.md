@@ -1,6 +1,6 @@
 # SwanStationPS5-NASBridge
 
-**v1.0.0 RC2** · [Installation and SMB setup](NASBRIDGE.md) · [Candidate build](../../actions/runs/49718177682) · [Credits](THIRD_PARTY_NOTICES.md)
+**v1.0.0 RC3** · [Installation and SMB setup](NASBRIDGE.md) · [Candidate build](../../actions/runs/49723660534) · [Credits](THIRD_PARTY_NOTICES.md)
 
 Play your PS1 disc backups from a read-only SMB share on PS5. This fork of [darkxex’s SwanStationPS5](https://github.com/darkxex/SwanStationPS5) keeps the original local and NFS options.
 
@@ -14,11 +14,11 @@ Play your PS1 disc backups from a read-only SMB share on PS5. This fork of [dark
 
 ### Console testing
 
-The Test 9 build scanned 7,077 CHDs and grouped 457 extra discs into a library of 6,620 games. Testing included a Final Fantasy VIII disc swap, memory card saves, save states, returning to the shelf and a Crash Team Racing RetroAchievements unlock that synced online. RC1 retained saves and RetroAchievements login on console. RC2 introduces the Disc Swan dashboard icon. The original title and icon may still appear on an existing installation. Named SMB accounts and NFS have not been retested for this candidate.
+The Test 9 build scanned 7,077 CHDs and grouped 457 extra discs into a library of 6,620 games. Testing included a Final Fantasy VIII disc swap, memory card saves, save states, returning to the shelf and a Crash Team Racing RetroAchievements unlock that synced online. RC1 retained saves and RetroAchievements login on console. RC2 confirmed the Disc Swan icon and title on console. RC3 adds matching dashboard and launch backgrounds. The original title and icon may still appear on an existing installation. Named SMB accounts and NFS have not been retested for this candidate.
 
 ## Upstream reference
 
-The following guide and screenshots describe the original project. For NASBridge installation and builds, use the [fork guide](NASBRIDGE.md). The optional USB disc daemon is separate from the RC2 artifact.
+The following guide and screenshots describe the original project. For NASBridge installation and builds, use the [fork guide](NASBRIDGE.md). The optional USB disc daemon is separate from the RC3 artifact.
 
 <p align="center">
   <img src="sce_sys/launch-background-source.png" alt="SwanStationPS5" width="100%">
