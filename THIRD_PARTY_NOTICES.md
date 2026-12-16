@@ -2,7 +2,7 @@
 
 ## NASBridge additions
 
-This fork builds on [SwanStationPS5 by darkxex and contributors](https://github.com/darkxex/SwanStationPS5). The SMB integration and dashboard icon draw from [PS5SX2-NASBridge](https://github.com/Finaldarkleaf/PS5SX2-NASBridge/tree/c1c7f519502ca1bf06a858a6d3e693b5d43ebfcf).
+This fork builds on [SwanStationPS5 by darkxex and contributors](https://github.com/darkxex/SwanStationPS5). The Disc Swan icon was created for this fork. The SMB integration draws from [PS5SX2-NASBridge](https://github.com/Finaldarkleaf/PS5SX2-NASBridge/tree/c1c7f519502ca1bf06a858a6d3e693b5d43ebfcf).
 
 The PS5 build statically links the [libsmb2 client](https://github.com/sahlberg/libsmb2/blob/3284118c1d94a09cbb87b2457e88dfca27c4fde5/COPYING) by Ronnie Sahlberg and contributors under [LGPL-2.1-or-later](https://github.com/sahlberg/libsmb2/blob/3284118c1d94a09cbb87b2457e88dfca27c4fde5/LICENCE-LGPL-2.1.txt). For rebuilding with a modified client, see the [build workflow](.github/workflows/build.yml). Replace the pinned client checkout with your modified revision before cross-compilation and rebuild the app to relink it. Component-specific terms are listed in the linked COPYING file.
 
