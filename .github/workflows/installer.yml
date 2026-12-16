@@ -1,0 +1,39 @@
+name: SwanStationPS5-NASBridge offline installer
+on:
+  workflow_dispatch:
+  push:
+    paths: ['installer/**', '.github/workflows/installer.yml']
+permissions:
+  contents: read
+  actions: read
+jobs:
+  installer:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v6
+        with:
+          github-token: ${{ github.token }}
+          run-id: 49723660534
+          name: SwanStationPS5-NASBridge-v1.0.0-rc3
+          path: dist
+      - name: Prepare compiler
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y clang-18 lld-18 llvm-18
+          curl -fsSL --retry 3 https://github.com/ps5-payload-dev/sdk/releases/download/v0.44/ps5-payload-sdk.zip -o sdk.zip
+          unzip -q sdk.zip
+      - name: Test installation and cross-compile both ELFs
+        run: |
+          export LLVM_PATH=/usr/lib/llvm-18/bin PS5_PAYLOAD_SDK="$PWD/ps5-payload-sdk"
+          bash installer/build.sh
+      - uses: actions/upload-artifact@v6
+        with:
+          name: SwanStationPS5-NASBridge-v1.0.0-installer-test1
+          path: |
+            dist/*.elf
+            dist/SHA256SUMS
+            dist/PPSA98510.zip
+          if-no-files-found: error
