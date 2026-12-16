@@ -1,4 +1,4 @@
-# Offline installation · v1.0.0 RC3
+# Offline installation · v1.0.0
 
 The installer contains the entire RC3 application including the Disc Swan artwork. No separate ZIP transfer is needed. The PS5 still needs the homebrew environment described in the README and a compatible ELF loader. Close SwanStation before installing or restoring.
 
@@ -14,4 +14,4 @@ Run **Restore-SwanStationPS5.elf** only to return to the previous application. C
 
 ## Rebuild
 
-With LLVM 18 and the PS5 payload SDK v0.44 environment from the installer workflow, put the RC3 package at `dist/PPSA98510.zip` and run `bash installer/build.sh` from a clean checkout on Ubuntu 24.04. The GitHub test workflow uses a temporary Actions artifact. Once it expires, use a saved RC3 ZIP or rebuild it using the main workflow.
+With LLVM 18 and the PS5 payload SDK v0.44 environment from the installer workflow, put the RC3 package at `dist/PPSA98510.zip` and run `bash installer/build.sh` from a clean checkout on Ubuntu 24.04. The GitHub test workflow uses a temporary Actions artifact. Once it expires, use the PPSA98510.zip in the v1.0.0 release bundle or rebuild it using the main workflow.
