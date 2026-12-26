@@ -5,11 +5,11 @@
 Play your PS1 disc backups on PS5 directly from a read-only SMB share. Browse covers, filter by region and switch discs without copying your library to the console. Local storage and NFS are also supported.
 
 <p align="center">
-  <a href="https://github.com/Finaldarkleaf/SwanStationPS5-NASBridge/releases/download/v1.0.0/SwanStationPS5-NASBridge.elf"><img alt="Download standalone ELF installer" src="https://img.shields.io/badge/Download-ELF%20installer-087aca?style=for-the-badge"></a>
-  <a href="https://github.com/Finaldarkleaf/SwanStationPS5-NASBridge/releases/download/v1.0.0/SwanStationPS5-NASBridge-v1.0.0.zip"><img alt="Download full ZIP with restore tool" src="https://img.shields.io/badge/Download-Full%20ZIP-146056?style=for-the-badge"></a>
+  <a href="https://github.com/Finaldarkleaf/SwanStationPS5-NASBridge/releases/download/v1.0.1/SwanStationPS5-NASBridge.elf"><img alt="Download standalone ELF installer" src="https://img.shields.io/badge/Download-ELF%20installer-087aca?style=for-the-badge"></a>
+  <a href="https://github.com/Finaldarkleaf/SwanStationPS5-NASBridge/releases/download/v1.0.1/SwanStationPS5-NASBridge-v1.0.1.zip"><img alt="Download full ZIP with restore tool" src="https://img.shields.io/badge/Download-Full%20ZIP-146056?style=for-the-badge"></a>
 </p>
 
-**[v1.0.0 release notes](https://github.com/Finaldarkleaf/SwanStationPS5-NASBridge/releases/tag/v1.0.0)** · [SHA256 checksums](https://github.com/Finaldarkleaf/SwanStationPS5-NASBridge/releases/download/v1.0.0/SHA256SUMS) · [Installer and rollback](INSTALLER.md) · [SMB guide](NASBRIDGE.md)
+**[v1.0.1 release notes](https://github.com/Finaldarkleaf/SwanStationPS5-NASBridge/releases/tag/v1.0.1)** · [SHA256 checksums](https://github.com/Finaldarkleaf/SwanStationPS5-NASBridge/releases/download/v1.0.1/SHA256SUMS) · [Installer and rollback](INSTALLER.md) · [SMB guide](NASBRIDGE.md)
 
 Use the **ELF** for a one-file offline installation. The **full ZIP** also includes the restore tool, manual installation package, instructions and license notices.
 
@@ -24,7 +24,9 @@ Use the **ELF** for a one-file offline installation. The **full ZIP** also inclu
 
 ## Getting started
 
-1. Run [SwanStationPS5-NASBridge.elf](https://github.com/Finaldarkleaf/SwanStationPS5-NASBridge/releases/download/v1.0.0/SwanStationPS5-NASBridge.elf) once. Wait for the completion notification. If needed, refresh ShadowMountPlus or reboot.
+Close the app first. If `/data/SwanStation-NASBridge/backup` already exists, move it to safe storage before upgrading. Install v1.0.1 manually to switch to NASBridge updates.
+
+1. Run [SwanStationPS5-NASBridge.elf](https://github.com/Finaldarkleaf/SwanStationPS5-NASBridge/releases/download/v1.0.1/SwanStationPS5-NASBridge.elf) once. Wait for the completion notification. If needed, refresh ShadowMountPlus or reboot.
 2. Open **SwanStationPS5-NASBridge** and press **Square** on the shelf. Go to **System → SMB shares**.
 3. Enter your share address, for example `smb://192.168.1.50/PS1`. Guest access is the default. For a named account, follow the [account setup instructions](NASBRIDGE.md#optional-named-account). Keep passwords out of URLs.
 4. Check **Network status**, then return to the shelf and press **L3** to reload. Select a game and press **Cross** to play.
@@ -51,7 +53,7 @@ Keep the same title and region in each filename, for example `Example (USA) (Dis
 
 [Manual installation](NASBRIDGE.md#manual-installation) · [Controls](REFERENCE.md#controls) · [Settings](REFERENCE.md#settings) · [RetroAchievements](REFERENCE.md#retroachievements) · [Build from source](NASBRIDGE.md#build)
 
-Console tests covered guest SMB, disc swapping, memory cards, save states, RetroAchievements syncing, fresh installation, upgrade and restore. Named SMB accounts and NFS were not retested for v1.0.0.
+Earlier console tests covered guest SMB, disc swapping, memory cards, save states, RetroAchievements, upgrade and restore. The v1.0.1 shortcut and updater still need console verification.
 
 ## Credits and licensing
 

@@ -16,8 +16,8 @@ jobs:
       - uses: actions/download-artifact@v6
         with:
           github-token: ${{ github.token }}
-          run-id: 49723660534
-          name: SwanStationPS5-NASBridge-v1.0.0-rc3
+          run-id: 51931149996
+          name: SwanStationPS5-NASBridge-v1.0.1
           path: dist
       - name: Prepare compiler
         run: |
@@ -31,9 +31,40 @@ jobs:
           bash installer/build.sh
       - uses: actions/upload-artifact@v6
         with:
-          name: SwanStationPS5-NASBridge-v1.0.0-installer-test1
+          name: SwanStationPS5-NASBridge-v1.0.1-installer
           path: |
             dist/*.elf
             dist/SHA256SUMS
             dist/PPSA98510.zip
           if-no-files-found: error
+
+  publish:
+    needs: installer
+    if: github.ref == 'refs/heads/main' && github.event_name == 'push' && github.event.head_commit.message == 'Publish SwanStationPS5-NASBridge v1.0.1 from Build 20'
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+      actions: read
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v6
+        with:
+          name: SwanStationPS5-NASBridge-v1.0.1-installer
+          path: bundle
+      - name: Verify and package
+        run: |
+          set -euo pipefail
+          (cd bundle && sha256sum -c SHA256SUMS && unzip -tq PPSA98510.zip)
+          cp LICENSE INSTALLER.md NASBRIDGE.md THIRD_PARTY_NOTICES.md README.md RELEASE.md bundle/
+          curl -fsSL --retry 3 https://raw.githubusercontent.com/sahlberg/libsmb2/3284118c1d94a09cbb87b2457e88dfca27c4fde5/LICENCE-LGPL-2.1.txt -o bundle/LICENCE-LGPL-2.1.txt
+          (cd bundle && zip -q ../SwanStationPS5-NASBridge-v1.0.1.zip *)
+          unzip -tq SwanStationPS5-NASBridge-v1.0.1.zip
+          cp bundle/SwanStationPS5-NASBridge.elf .
+          sha256sum SwanStationPS5-NASBridge.elf SwanStationPS5-NASBridge-v1.0.1.zip > SHA256SUMS
+      - name: Publish verified bundle
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create v1.0.1 --latest --target "$GITHUB_SHA" --title 'SwanStationPS5-NASBridge v1.0.1' --notes-file RELEASE.md SwanStationPS5-NASBridge.elf SwanStationPS5-NASBridge-v1.0.1.zip SHA256SUMS

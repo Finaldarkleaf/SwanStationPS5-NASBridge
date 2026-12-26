@@ -14,7 +14,7 @@ assert meta["titleId"]=="PPSA98510" and meta["contentVersion"]=="01.006.010"
 assert meta["localizedParameters"]["en-US"]["titleName"]=="SwanStationPS5-NASBridge"
 for name in ["eboot.bin","sce_sys/icon0.png","sce_sys/pic0.dds","sce_sys/pic1.dds"]:
     assert (app/name).stat().st_size
-(app/".swan-100-rc3").write_text(hashlib.sha256(Path("dist/PPSA98510.zip").read_bytes()).hexdigest())
+(app/".swan-101").write_text(hashlib.sha256(Path("dist/PPSA98510.zip").read_bytes()).hexdigest())
 asm=['.section .rodata']
 hdr=[]
 files=[]

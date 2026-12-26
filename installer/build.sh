@@ -15,6 +15,7 @@ reject ./verify
 grep -F 'install [0]' "$base/logs/install.txt"
 mv sandbox fresh-test
 mkdir -p "$app/sce_sys" "$data/saves" "$data/states"
+echo previous > "$app/.swan-100-rc3"
 echo old > "$app/eboot.bin"
 echo old > "$app/sce_sys/param.json"
 echo extra > "$app/extra"

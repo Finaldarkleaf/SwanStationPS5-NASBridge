@@ -77,7 +77,7 @@ static int result(int code,const char *msg) {
     const char *op="install";
 #endif
     char line[320];
-    int n=snprintf(line,sizeof line,"SwanStation NASBridge 1.0.0 %s [%d] %s\n",op,code,msg);
+    int n=snprintf(line,sizeof line,"SwanStation NASBridge 1.0.1 %s [%d] %s\n",op,code,msg);
     fputs(line,stdout);
     notify_user(line);
     if(!isdir(BASE)||!isdir(BASE "/logs"))return code;
@@ -105,7 +105,7 @@ int main(void){
     if(!absent(HOLD))return result(3,"Recovery needed. Preserve .swap and backup");
 #ifdef RESTORE
     if(!VALID(BACK))return result(4,"No valid previous app backup");
-    if(active && !regular(APP "/.swan-100-rc3"))return result(5,"Unrecognized active app. Restore manually");
+    if(active && !regular(APP "/.swan-101"))return result(5,"Unrecognized active app. Restore manually");
     if(active && rename(APP,HOLD))return result(6,"Cannot move active app");
     if(!absent(APP)||rename(BACK,APP)){
         if(active && absent(APP) && !rename(HOLD,APP))return result(7,"Restore failed. Current app reinstated");
@@ -114,8 +114,8 @@ int main(void){
     if(active && rename(HOLD,BACK))return result(9,"Restored. Newer app retained in .swap");
     return result(0,"Previous application restored");
 #else
-    notify_user("Installing SwanStationPS5-NASBridge v1.0.0...");
-    if(active && regular(APP "/.swan-100-rc3"))return result(10,"This installer version is already installed");
+    notify_user("Installing SwanStationPS5-NASBridge v1.0.1...");
+    if(active && regular(APP "/.swan-101"))return result(10,"This installer version is already installed");
     if(!absent(BACK))return result(11,"Move the existing backup to safety before installing");
     if(mkdir(STAGE,0755))return result(12,"Check .swan-stage. Existing app unchanged");
     const char *why="Cannot prepare staging directory";
