@@ -1,8 +1,8 @@
-name: PS5 NASBridge-v1.0.0-rc3
+name: PS5 NASBridge-v1.0.1
 on:
   workflow_dispatch:
   push:
-    paths: ['.github/workflows/build.yml', 'src/nfs/**']
+    paths: ['.github/workflows/build.yml', 'src/nfs/**', 'src/update.c', 'src/update.h']
 permissions:
   contents: read
 jobs:
@@ -193,7 +193,7 @@ jobs:
           PY
       - uses: actions/upload-artifact@v6
         with:
-          name: SwanStationPS5-NASBridge-v1.0.0-rc3
+          name: SwanStationPS5-NASBridge-v1.0.1
           path: dist/PPSA98510.zip
           if-no-files-found: error
           retention-days: 7
