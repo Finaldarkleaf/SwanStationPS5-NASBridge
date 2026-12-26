@@ -3,7 +3,7 @@
 # workflow, .github/workflows/radv.yml) and installs it for tools/build.sh:
 #   .deps/native/radv-release/                 the driver archive and Vulkan headers
 #   .deps/native/ps5-payload-sdk/target/...    + the SDK fork's platform layer
-# Needs gh (GH_TOKEN in CI) because the repository may be private.
+# Public upstream assets have stable download URLs. Keep gh for private mirrors.
 # SPDX-License-Identifier: GPL-3.0-or-later
 
 set -euo pipefail
@@ -21,7 +21,18 @@ fi
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
 echo "==> [vulkan] downloading $tag"
-gh release download "$tag" -R "${GITHUB_REPOSITORY:-SynoPiia/SwanStationPS5}" -p '*.tar.zst' -D "$work"
+repo=${GITHUB_REPOSITORY:-SynoPiia/SwanStationPS5}
+if [[ $repo == darkxex/SwanStationPS5 ]]; then
+    # Avoid GitHub API limits on shared runners. Only fetch the two required archives.
+    for asset in radv-release.tar.zst ps5-payload-sdk.tar.zst; do
+        curl --fail --location --silent --show-error --retry 4 --retry-max-time 180 \
+            --connect-timeout 20 --max-time 300 --output "$work/$asset" \
+            "https://github.com/$repo/releases/download/$tag/$asset"
+        zstd -tq "$work/$asset"
+    done
+else
+    gh release download "$tag" -R "$repo" -p '*.tar.zst' -D "$work"
+fi
 
 rm -rf "$native/radv-release"
 tar --zstd -xf "$work/radv-release.tar.zst" -C "$native"
