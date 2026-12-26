@@ -3,7 +3,7 @@
  * SPDX-License-Identifier: GPL-3.0-or-later
  *
  * Checks api.github.com for the latest release; installing downloads its
- * SwanStationPS5-vX.Y.Z.zip and writes the PPSA98510 folder inside it over the
+ * SwanStationPS5-NASBridge-vX.Y.Z.zip and writes the PPSA98510 folder inside it over the
  * installed app. Each file goes to <name>.new and is renamed into place:
  * a running eboot.bin can't be overwritten, but it can be replaced by name,
  * and the new one runs from the next start.
@@ -88,11 +88,9 @@ static int check_thread(void *unused)
     (void)unused;
     char *body = NULL;
     size_t len = 0;
-    /* every recent release, not /releases/latest: from 2.1.1 on, new releases
-     * aren't marked Latest, so that 2.0.0 (whose updater left the app unable to
-     * start) never offers them */
+    /* Compare stable NASBridge releases independently of the Latest badge. */
     int status = net_request("https://api.github.com/repos/" UPDATE_REPO "/releases?per_page=15", NULL, NULL,
-                             SwanStationPS5_NAME "/" SwanStationPS5_VERSION, &body, &len);
+                             SwanStationPS5_NAME "/" NASBRIDGE_VERSION, &body, &len);
     if (status == 404)
     {
         free(body);
@@ -120,10 +118,12 @@ static int check_thread(void *unused)
         char tag[32] = "", url[512] = "", found[512] = "";
         json_string(one, "tag_name", tag, sizeof(tag));
         bool skip = strstr(one, "\"draft\":true") || strstr(one, "\"prerelease\":true");
+        char expected[512];
+        snprintf(expected, sizeof(expected), "https://github.com/" UPDATE_REPO
+                 "/releases/download/%s/SwanStationPS5-NASBridge-%s.zip", tag, tag);
         for (const char *p = one; !skip && (p = strstr(p, "\"browser_download_url\""));)
         {
-            if (json_string(p, "browser_download_url", url, sizeof(url)) && strlen(url) > 4 &&
-                !strcmp(url + strlen(url) - 4, ".zip"))
+            if (json_string(p, "browser_download_url", url, sizeof(url)) && !strcmp(url, expected))
             {
                 str_copy(found, sizeof(found), url);
                 break;
@@ -141,8 +141,8 @@ static int check_thread(void *unused)
     }
     free(body);
     const char *v = version;
-    bool available = v[0] && newer(v, SwanStationPS5_VERSION) && zip_url[0];
-    SwanStationPS5_log("update: latest %s, this %s%s", v[0] ? v : "?", SwanStationPS5_VERSION, available ? ", available" : "");
+    bool available = v[0] && newer(v, NASBRIDGE_VERSION) && zip_url[0];
+    SwanStationPS5_log("update: latest %s, this %s%s", v[0] ? v : "?", NASBRIDGE_VERSION, available ? ", available" : "");
     SDL_AtomicSet(&state, available ? UPDATE_AVAILABLE : UPDATE_NONE);
     return 0;
 }
@@ -246,6 +246,30 @@ static int install_thread(void *unused)
     memset(&archive, 0, sizeof(archive));
     if (!mz_zip_reader_init_file(&archive, zip, 0))
     {
+        fail(tr("The download isn't a valid zip"));
+        return 0;
+    }
+    /* The full NASBridge bundle includes a restore tool. Only open the app ZIP. */
+    int nested = mz_zip_reader_locate_file(&archive, "PPSA98510.zip", NULL, 0);
+    if (nested >= 0)
+    {
+        char inner[SwanStationPS5_PATH_MAX];
+        path_join(inner, sizeof(inner), dir, "update-app.zip");
+        bool extracted = mz_zip_reader_extract_to_file(&archive, (mz_uint)nested, inner, 0);
+        mz_zip_reader_end(&archive);
+        memset(&archive, 0, sizeof(archive));
+        if (!extracted || rename(inner, zip) != 0 || !mz_zip_reader_init_file(&archive, zip, 0))
+        {
+            remove(inner);
+            remove(zip);
+            fail(tr("The download isn't a valid zip"));
+            return 0;
+        }
+    }
+    if (mz_zip_reader_locate_file(&archive, "PPSA98510/eboot.bin", NULL, 0) < 0)
+    {
+        mz_zip_reader_end(&archive);
+        remove(zip);
         fail(tr("The download isn't a valid zip"));
         return 0;
     }
