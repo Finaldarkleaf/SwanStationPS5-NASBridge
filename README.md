@@ -45,7 +45,7 @@ The installer keeps one previous app backup on upgrade. New emulator data folder
 
 <img src="docs/nasbridge/disc.webp" width="640" alt="Final Fantasy VIII pause menu showing Disc 1 of 4 over SMB">
 
-Keep the same title and region in each filename, for example `Example (USA) (Disc 1).chd` and `Example (USA) (Disc 2).chd`. When the game asks for another disc, hold **L3 + R3** for one second, highlight **Disc**, select the requested number with left or right, then resume.
+Keep the same title and region in each filename, for example `Example (USA) (Disc 1).chd` and `Example (USA) (Disc 2).chd`. When the game asks for another disc, hold **R1 + Options** for the configured menu hold time, highlight **Disc**, select the requested number with left or right, then resume.
 
 ## Guides and compatibility
 

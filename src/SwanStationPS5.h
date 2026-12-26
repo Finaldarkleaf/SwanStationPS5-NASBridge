@@ -99,7 +99,7 @@ typedef struct
     int ui_sound;     /* SFX_STYLE_* in ui/sfx.h; SFX_STYLE_OFF mutes */
     int ui_volume;    /* 0..3 = 25/50/75/100 % */
     int stick_dpad;   /* enum StickDpad */
-    int menu_combo;   /* how the game menu opens: 0 touchpad + L1 + R1 held, 1 L3 + R3 held, 2 Options + touchpad held */
+    int menu_combo;   /* how the game menu opens: 0 touchpad + R3 held, 1 R1 + Options held, 2 Options + touchpad held */
     int menu_hold;    /* how long that combination is held: 0 immediate, 1 0.5 s, 2 1 s */
     int language;     /* enum Lang in i18n.h */
     int vibration;        /* controller vibration: 0 off, 1..4 = 25/50/75/100 % */

@@ -2,7 +2,7 @@ name: PS5 NASBridge-v1.0.1
 on:
   workflow_dispatch:
   push:
-    paths: ['.github/workflows/build.yml', 'src/nfs/**', 'src/update.c', 'src/update.h', 'tools/fetch-radv.sh']
+    paths: ['.github/workflows/build.yml', 'src/nfs/**', 'src/main.c', 'src/ui/settings_screen.c', 'src/update.c', 'src/update.h', 'tools/fetch-radv.sh']
 permissions:
   contents: read
 jobs:

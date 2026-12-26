@@ -2166,10 +2166,10 @@ static void crop_ratio_text(char *out, size_t size, float r)
 static const char *menu_combo_hint(void)
 {
     if (app.global.menu_hold == 0)
-        return app.global.menu_combo == 1   ? "Press {L3} + {R3} to open the game menu."
+        return app.global.menu_combo == 1   ? "Press {R1} + {Options} to open the game menu."
                : app.global.menu_combo == 2 ? "Press {Options} + {Touchpad} to open the game menu."
                                             : "Press {Touchpad} + {R3} to open the game menu.";
-    return app.global.menu_combo == 1   ? "Hold {L3} + {R3} to open the game menu."
+    return app.global.menu_combo == 1   ? "Hold {R1} + {Options} to open the game menu."
            : app.global.menu_combo == 2 ? "Hold {Options} + {Touchpad} to open the game menu."
                                         : "Hold {Touchpad} + {R3} to open the game menu.";
 }
@@ -2677,9 +2677,12 @@ static void game_screen(PadState *pads)
     static const uint64_t MENU_HOLD_US[3] = {0, 500000, 1000000};
     const uint32_t first_pad = pads[0].buttons;
     const int menu_combo = app.global.menu_combo;
-    const bool menu_held = menu_combo == 1 ? (first_pad & BIT(BTN_L3)) && (first_pad & BIT(BTN_R3)) && !(first_pad & shoulders)
+    const bool menu_held = menu_combo == 1 ? (first_pad & BIT(BTN_R1)) && (first_pad & BIT(BTN_START)) &&
+                                               !(first_pad & (shoulders & ~BIT(BTN_R1))) && !touch_of[0]
                            : menu_combo == 2 ? touch_of[0] && !chord_of[0] && (first_pad & BIT(BTN_START))
                                              : touch_of[0] && !chord_of[0] && (first_pad & BIT(BTN_R3));
+    if (menu_combo == 1 && menu_held)
+        pads[0].buttons &= ~(BIT(BTN_R1) | BIT(BTN_START));
     if (!menu_held)
         menu_since = 0;
     else if (!menu_since)

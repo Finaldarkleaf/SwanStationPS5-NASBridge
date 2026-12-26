@@ -136,7 +136,7 @@ static const char *const ANALOG_COMBOS[] = {
     "{L1} + {R1} + {L3} + {R3}", "{L1} + {L2} + {R1} + {R2} + {Options} + {Touchpad}", "{L1} + {R1} + {Touchpad}",
     "{L1} + {R1} + {Options}", "{L1} + {R1} + {L3}", "{L1} + {R1} + {R3}", "{L2} + {R2} + {Touchpad}",
     "{L2} + {R2} + {Options}", "{L2} + {R2} + {L3}", "{L2} + {R2} + {R3}", "{L3} + {R3}"};
-static const char *const MENU_COMBOS[] = {"{Touchpad} + {R3}", "{L3} + {R3}", "{Options} + {Touchpad}"};
+static const char *const MENU_COMBOS[] = {"{Touchpad} + {R3}", "{R1} + {Options}", "{Options} + {Touchpad}"};
 static const char *const MENU_HOLDS[] = {"Immediate", "0.5 seconds", "1 second"};
 static const char *const BACKGROUNDS[] = {"Dark", "Cover colour"};
 static const char *const CRT_LEVELS[] = {"Off", "Light", "Strong"};
@@ -380,7 +380,7 @@ static const Row SYSTEM[] = {
 };
 
 static const Row ABOUT[] = {
-    {"SwanStationPS5", "Version", "PlayStation X Super 5: PS1 emulation for jailbroken PS5, built on SwanStation.",
+    {"SwanStationPS5-NASBridge", "Version", "PlayStation X Super 5: PS1 emulation for jailbroken PS5, built on SwanStation.",
      K_INFO, APPLY_NOW, SP_VERSION, true, NO_FIELD, NULL, 0, 0},
     {NULL, "BIOS", "SwanStationPS5 never includes a BIOS: use a dump of your own console, or the built-in one.",
      K_INFO, APPLY_NOW, SP_BIOS, true, NO_FIELD, NULL, 0, 0},
@@ -392,7 +392,7 @@ static const Row ABOUT[] = {
      true, NO_FIELD, NULL, 0, 0},
     {NULL, "Created by", "The person behind SwanStationPS5.", K_INFO, APPLY_NOW, SP_CREDITS, true, NO_FIELD, NULL, 0,
      0},
-    {"Updates", "Check for updates", "Looks for a newer SwanStationPS5 on GitHub and installs it.", K_ACTION, APPLY_NOW,
+    {"Updates", "Check for updates", "Checks GitHub for SwanStationPS5-NASBridge updates.", K_ACTION, APPLY_NOW,
      SP_UPDATE, true, NO_FIELD, NULL, 0, 0},
     {NULL, "Check when SwanStationPS5 starts", "Tells you on the shelf when a new version is out.", K_TOGGLE, APPLY_NOW,
      SP_NONE, true, BOOL_FIELD(update_check), OFF_ON, 2, 0},
@@ -679,7 +679,7 @@ static void add_swanstation_rows(Tab *tab, const Row *base, int base_count, cons
             {
                 Row m = {first ? groups[categories[c]] : NULL,
                          "Game menu combination",
-                         "The buttons that open the game menu during a game: {Touchpad} + {R3}, {L3} + {R3} or {Options} + {Touchpad}. How long they must be held is set in Game menu hold time. A combination the analog mode combo already uses can't be chosen.",
+                         "The buttons that open the game menu during a game: {Touchpad} + {R3}, {R1} + {Options} or {Options} + {Touchpad}. How long they must be held is set in Game menu hold time.",
                          K_CHOICE,
                          APPLY_NOW,
                          SP_NONE,
@@ -942,18 +942,6 @@ static int ac_opt(void)
     return idx;
 }
 
-static bool value_conflicts(const Row *r, int v)
-{
-    const int a = ac_opt();
-    if (a < 0)
-        return false;
-    if (r->offset == (int)offsetof(Settings, menu_combo))
-        return v == 1 && (app.global.ss_opt[a] == 10 || app.settings.ss_opt[a] == 10);
-    if (r->offset == (int)(offsetof(Settings, ss_opt) + (size_t)a * sizeof(int)))
-        return v == 10 && app.global.menu_combo == 1;
-    return false;
-}
-
 /* The label that shows a value of the setting, and the value a label stands for. */
 static int label_of(const Row *r, int value)
 {
@@ -995,7 +983,7 @@ static bool bulk_reset; /* every row is being put back to default: the running g
 
 static void write_value(const Row *r, int v)
 {
-    if (row_locked(r) || value_conflicts(r, v))
+    if (row_locked(r))
         return;
     switch (r->special)
     {
@@ -1146,7 +1134,7 @@ static const char *value_label(const Row *r, char *buf, size_t size)
             return tr("Not signed in");
         snprintf(buf, size, "%s%s", ra_user(), ra_signed_in() ? "" : tr(" (not signed in)"));
         return buf;
-    case SP_VERSION: return SwanStationPS5_VERSION;
+    case SP_VERSION: return NASBRIDGE_VERSION;
     case SP_BIOS: app_describe_bios(buf, size); return buf;
     case SP_GAMES: snprintf(buf, size, "%d", app.library.count); return buf;
     case SP_DATA: return app.paths.root;
@@ -1175,7 +1163,7 @@ static const char *value_label(const Row *r, char *buf, size_t size)
         case UPDATE_INSTALLING: return tr("Installing...");
         case UPDATE_INSTALLED: return tr("Installed: restart SwanStationPS5");
         case UPDATE_FAILED: return update_message();
-        default: return SwanStationPS5_VERSION;
+        default: return NASBRIDGE_VERSION;
         }
     default: break;
     }
@@ -1699,36 +1687,6 @@ static void draw_filter_preview(float x, float y, float size, int filter)
               tr(FILTERS[filter]));
 }
 
-/* The project page as a QR code (assets/qr-github.png, one pixel per module,
- * made with segno: see tools/make_qr.py). Drawn on a white card
- * so phones read it on any background. */
-static void draw_project_qr(float x, float y, float size)
-{
-    static PlatTexture *qr;
-    static int modules;
-    static bool tried;
-    if (!tried)
-    {
-        tried = true;
-        char path[SwanStationPS5_PATH_MAX];
-        plat_asset_path(path, sizeof(path), "qr-github.png");
-        int w = 0, h = 0, comp = 0;
-        unsigned char *px = stbi_load(path, &w, &h, &comp, 4);
-        if (px)
-        {
-            qr = plat_texture_create(px, w, h, false);
-            modules = w;
-            stbi_image_free(px);
-        }
-    }
-    if (!qr || modules <= 0)
-        return;
-    int scale = (int)(size / modules);
-    float side = (float)(scale * modules), pad = 14;
-    draw_rrect(x - pad, y - pad, side + 2 * pad, side + 2 * pad, TH_RADIUS_SMALL, 0xffffffffu);
-    plat_draw_texture(qr, x, y, side, side, 0xffffffffu, false);
-}
-
 /* Any text as a QR code (the phone page's address), made on the console. */
 static void draw_url_qr(const char *text, float x, float y, float size)
 {
@@ -1765,6 +1723,7 @@ static void draw_url_qr(const char *text, float x, float y, float size)
         return;
     int scale = (int)(size / modules);
     float side = (float)(scale * modules), pad = 14;
+    x += (int)((size - side) / 2);
     draw_rrect(x - pad, y - pad, side + 2 * pad, side + 2 * pad, TH_RADIUS_SMALL, 0xffffffffu);
     plat_draw_texture(tex, x, y, side, side, 0xffffffffu, false);
 }
@@ -1808,12 +1767,11 @@ static void draw_help(const Row *r)
     {
         /* About: the GitHub page, for a phone */
         float qs = 240, qx = x + (w - qs) * 0.5f, qy = top + 300;
-        draw_project_qr(qx, qy, qs);
+        const char *project = "https://github.com/" UPDATE_REPO;
+        draw_url_qr(project, qx, qy, qs);
         text_draw(x + w * 0.5f, qy + qs + 30, 22, FONT_BOLD, TH_TEXT, ALIGN_CENTER,
                   tr("Scan for the GitHub page"));
-        text_draw(x + w * 0.5f, qy + qs + 60, 20, FONT_REGULAR, TH_TEXT_DIM, ALIGN_CENTER,
-                  "https://github.com/darkxex/SwanStationPS5");
-        text_draw(x + w * 0.5f, qy + qs + 88, 20, FONT_REGULAR, TH_TEXT_DIM, ALIGN_CENTER, "https://x.com/AngelXex1");
+        text_draw(x + w * 0.5f, qy + qs + 62, 19, FONT_REGULAR, TH_TEXT_DIM, ALIGN_CENTER, UPDATE_REPO);
     }
     if (r->kind != K_INFO && r->kind != K_ACTION)
     {
@@ -2349,12 +2307,7 @@ void settings_screen(uint32_t pressed)
         {
             int count = r->kind == K_TOGGLE ? 2 : r->count;
             int v = read_value(r);
-            for (int k = 0; k < count; ++k)
-            {
-                v = (v + count + delta) % count;
-                if (!value_conflicts(r, v))
-                    break;
-            }
+            v = (v + count + delta) % count;
             write_value(r, v);
             sfx_play(SFX_CLICK); /* also previews a new interface sound */
         }
@@ -2571,7 +2524,7 @@ const char *settings_set_by_key(const char *key, int value)
     if (r->kind != K_CHOICE && r->kind != K_TOGGLE && r->kind != K_SLIDER)
         return NULL;
     int count = r->kind == K_TOGGLE ? 2 : r->count;
-    if (value < 0 || value >= count || value_conflicts(r, value))
+    if (value < 0 || value >= count)
         return NULL;
     /* the phone edits what the console's settings would: this game's own when it has them */
     bool scope = S.game_scope;
