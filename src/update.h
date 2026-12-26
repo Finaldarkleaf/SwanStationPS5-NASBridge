@@ -18,7 +18,8 @@ enum UpdateState
     UPDATE_FAILED,    /* update_message() says why */
 };
 
-#define UPDATE_REPO "darkxex/SwanStationPS5"
+#define NASBRIDGE_VERSION "1.0.1"
+#define UPDATE_REPO "Finaldarkleaf/SwanStationPS5-NASBridge"
 
 void update_check(void);   /* in the background */
 void update_install(void); /* in the background; needs UPDATE_AVAILABLE */
